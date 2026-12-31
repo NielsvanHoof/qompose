@@ -1,0 +1,46 @@
+Qompose Proprietary License
+
+Copyright (c) 2026-2027 Niels van Hoof. All rights reserved.
+
+This repository is publicly visible for viewing only. It is not open source.
+
+1. No license granted
+   The source code, documentation, designs and other materials in this
+   repository (the "Software") belong to the copyright holder. Except as stated
+   in sections 2 and 3, no right or license is granted to anyone, whether
+   expressly, by implication or otherwise.
+
+   Without prior written permission from the copyright holder you may not, in
+   whole or in part:
+
+   a. use, run, deploy or host the Software, for commercial or non-commercial
+      purposes;
+   b. copy, modify, translate, merge or create derivative works of the Software;
+   c. publish, distribute, sublicense, rent, sell or otherwise make the Software
+      available to others;
+   d. use the Software to build or offer a competing product or service; or
+   e. use the Software to train, fine-tune or evaluate machine learning models.
+
+2. What you may do
+   You may view the Software on GitHub, and use the functionality that GitHub's
+   Terms of Service grant to its users for public repositories, including
+   forking within GitHub. Those terms give no right to use the Software outside
+   GitHub. Nothing in this license limits rights that cannot be excluded under
+   applicable law.
+
+3. Third-party materials
+   Third-party components, including code included in this repository and
+   dependencies installed by package managers, remain subject to their own
+   licenses. This license does not restrict rights granted by those licenses.
+
+4. Names and logos
+   No right is granted to use the Qompose name, logo or branding.
+
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE
+   FOR ANY CLAIM OR DAMAGES ARISING FROM THE SOFTWARE.
+
+6. Permission
+   To request permission, contact the copyright holder through
+   https://github.com/NielsvanHoof.

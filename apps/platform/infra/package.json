@@ -1,6 +1,7 @@
 {
   "name": "qompose-platform-infra",
   "private": true,
+  "license": "UNLICENSED",
   "main": "bin/index.js",
   "scripts": {
     "build": "rm -rf bin && tsc",
