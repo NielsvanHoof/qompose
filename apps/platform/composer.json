@@ -7,7 +7,7 @@
         "laravel",
         "qompose"
     ],
-    "license": "MIT",
+    "license": "proprietary",
     "require": {
         "php": "^8.5",
         "aws/aws-php-sns-message-validator": "^1.10",

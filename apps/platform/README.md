@@ -101,3 +101,6 @@ vendor/bin/sail artisan test --compact tests/Feature/Dossiers/
 vendor/bin/sail artisan test --compact --filter='portal'
 ```
 
+## License
+
+Proprietary, all rights reserved. The code is public to view, not to use or copy. See [LICENSE](../../LICENSE).
