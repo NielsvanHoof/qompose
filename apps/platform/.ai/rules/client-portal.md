@@ -16,7 +16,7 @@ Grants are revocable, `MassPrunable`, and record `last_used_at` under a row lock
 
 Redemption is device-checked once, in `ClientPortalSessionController` (not per request — the device cannot change mid-session). `RegisterClientPortalDeviceAction` compares a **coarse** fingerprint (`PortalDeviceFingerprint`: user agent with version numbers stripped + IPv4 /24 or IPv6 /64, hashed). Coarse on purpose: a precise fingerprint fires on every browser update and DHCP lease and the alert gets trained away. Only the hash is persisted. `portal.new_device_action` is `notify` (default) / `block` / `ignore`; `block` aborts **404**, never 403. One alert per grant — `new_device_seen_at` is the flag.
 
-Portal submissions delegate to `DocumentRequestTransitions::canSubmit()` — clients may submit only when an item is `pending` or `rejected` and the dossier is not completed. Never duplicate that rule in an HTTP adapter or the UI.
+Portal submissions delegate to `DocumentRequestTransitions::canSubmit()` — a client may answer or change an item until it is `accepted`, while the dossier is not completed. Because an answer can change under a reviewer, a review decision carries `submission_version` (`DocumentRequest::submissionVersion()`) and is refused when it no longer matches. Never duplicate that rule in an HTTP adapter or the UI.
 
 The portal conceals cross-dossier probes as 404s via `abort()`, which deliberately does **not** reach `LogAccessDeniedAction` (only policy denials do). Keep it that way — otherwise probes flood the audit trail.
 
@@ -67,3 +67,8 @@ What differs is the refusal: staff get 403 with a message, the portal gets **404
 
 This route carries no `RequirePassword`, breaking the `routes.md` rule that every byte-streaming route does. That middleware presumes an account; a portal client has none. The gate is the hashed grant, the short session, and the scan verdict, and it is declared in `AUTHORIZATION_NOT_VIA_GATE`.
 
+
+## Client mail comes from the firm, in the client's language
+Build every mail to a client with `ClientMail::message()`, never `new MailMessage`: it sets the firm as sender name, the responsible staff member (else the link's creator) as reply-to, and drops the Qompose branding. The sender address stays ours, since the firm's own domain would fail SPF/DKIM. Queue it with `->locale($client->mailLocale($senderLocale))` and format dates with `translatedFormat()`.
+
+Tokens are stored hashed, so a mail that needs a link needs a new grant. Creating one shares the dossier and locks it: never do it for a Draft, and take the dossier lock before the item's. Dutch client mail says "u".

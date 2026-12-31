@@ -21,6 +21,7 @@ use App\Pipelines\Models\Pipeline;
 use App\Pipelines\Models\PipelineStep;
 use App\Platform\Ai\FlociEmbeddings;
 use App\Platform\Models\DataSubjectRequest;
+use App\Platform\Models\PendingFileDeletion;
 use App\Platform\Support\Observability\DebugbarStorageOpen;
 use App\Questionnaires\Models\QuestionnaireTemplate;
 use App\Questionnaires\Models\QuestionnaireTemplateItem;
@@ -174,6 +175,7 @@ final class AppServiceProvider extends ServiceProvider
             'dossier' => Dossier::class,
             'dossier_export' => DossierExport::class,
             'oauth_connection' => OAuthConnection::class,
+            'pending_file_deletion' => PendingFileDeletion::class,
             'pipeline' => Pipeline::class,
             'pipeline_step' => PipelineStep::class,
             'questionnaire_template' => QuestionnaireTemplate::class,

@@ -25,10 +25,6 @@ final class DashboardMyWorkData extends Data
     public function __construct(
         /** Open dossiers where this user is the responsible staff member. */
         public readonly int $assignedOpen,
-        /** Of those, the ones due within the next seven days. */
-        public readonly int $dueThisWeek,
-        /** Of those, the ones whose due date has already passed. */
-        public readonly int $overdue,
         /** Unreviewed submissions sitting on this user's dossiers. */
         public readonly int $awaitingMyReview,
         public readonly array $agenda,

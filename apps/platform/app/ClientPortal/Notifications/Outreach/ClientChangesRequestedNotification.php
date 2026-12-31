@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\ClientPortal\Notifications\Outreach;
 
+use App\Accounts\Support\Localization\DisplayTimezones;
+use App\ClientPortal\Support\Outreach\ClientMail;
+use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +23,10 @@ final class ClientChangesRequestedNotification extends Notification implements S
         public string $clientName,
         public string $dossierTitle,
         public string $documentRequestTitle,
-        public string $firmName,
+        public ClientMail $mail,
+        public int $grantId,
+        public string $portalUrl,
+        public CarbonInterface $expiresAt,
     ) {
         $this->afterCommit();
     }
@@ -46,30 +52,37 @@ final class ClientChangesRequestedNotification extends Notification implements S
             'client_changes_requested',
             'document_request:'.$this->documentRequestId,
             'dossier:'.$this->dossierId,
+            'grant:'.$this->grantId,
         ];
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return $this->mail->message()
             ->subject(__(':firm: changes requested for :title', [
-                'firm' => $this->firmName,
+                'firm' => $this->mail->firmName,
                 'title' => $this->dossierTitle,
             ]))
             ->greeting(__('Hello :name,', [
                 'name' => $this->clientName,
             ]))
             ->line(__(':firm has reviewed your submission for “:title”.', [
-                'firm' => $this->firmName,
+                'firm' => $this->mail->firmName,
                 'title' => $this->dossierTitle,
             ]))
             ->line(__('Changes are needed for “:item”.', [
                 'item' => $this->documentRequestTitle,
             ]))
-            ->line(__('Open the secure portal using the link from your original invitation to read the feedback and submit the corrected information.'))
-            ->line(__('For your security, the review feedback is only shown inside the portal.'))
+            ->line(__('Open the secure portal with the button below to read the feedback and correct it. For your security, the feedback is only shown there.'))
+            ->action(__('View feedback'), $this->portalUrl)
+            ->line(__('This link expires on :expires.', [
+                'expires' => $this->expiresAt
+                    ->timezone(DisplayTimezones::default())
+                    ->translatedFormat('j F Y, H:i (T)'),
+            ]))
             ->line(__('If you did not expect this email, contact the firm directly.'))
             ->tag('client_changes_requested')
+            ->metadata('grant_id', (string) $this->grantId)
             ->metadata('document_request_id', (string) $this->documentRequestId)
             ->metadata('dossier_id', (string) $this->dossierId);
     }

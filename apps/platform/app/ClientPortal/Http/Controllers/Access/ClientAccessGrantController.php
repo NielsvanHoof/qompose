@@ -40,16 +40,19 @@ final class ClientAccessGrantController extends Controller
             $sendInvite,
         );
 
-        $plainTextToken = $result['plain_text_token'];
-        $portalUrl = URL::route('portal.exchange', ['token' => $plainTextToken]);
-
-        // Flash plaintext once — the DB only stores the hash.
-        $request->session()->flash('access_grant_token', $plainTextToken);
-        $request->session()->flash('access_grant_portal_url', $portalUrl);
-
         if ($sendInvite) {
-            Toast::success(__('Invitation sent. Copy the portal link now — you won\'t see it again.'));
+            // The link is in the email; staff who want it themselves ask for one.
+            Toast::success(__('The email to :name is on its way.', ['name' => $dossier->client->name ?? '']));
         } else {
+            $plainTextToken = $result['plain_text_token'];
+
+            // Flash plaintext once — the DB only stores the hash.
+            $request->session()->flash('access_grant_token', $plainTextToken);
+            $request->session()->flash(
+                'access_grant_portal_url',
+                URL::route('portal.exchange', ['token' => $plainTextToken]),
+            );
+
             Toast::success(__('Client access link created. Copy it now — it will not be shown again.'));
         }
 

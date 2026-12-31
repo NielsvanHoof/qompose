@@ -28,7 +28,7 @@ final class DashboardFollowUpSignalsData extends Data
         public readonly array $neverOpened,
         /** Opened once, then no client activity for longer than the reminder interval. */
         public readonly array $goneQuiet,
-        /** Live access grants expiring within the week. */
+        /** Dossiers whose last live access grant is about to expire. */
         public readonly array $expiringLinks,
         public readonly int $totalCount,
     ) {}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ClientPortal\Notifications\Outreach;
 
 use App\Accounts\Support\Localization\DisplayTimezones;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -28,7 +29,7 @@ final class ClientPortalLinkInviteNotification extends Notification implements S
         public string $clientName,
         public string $portalUrl,
         public CarbonInterface $expiresAt,
-        public string $firmName,
+        public ClientMail $mail,
         public int $waitingCount,
     ) {
         $this->afterCommit();
@@ -59,15 +60,15 @@ final class ClientPortalLinkInviteNotification extends Notification implements S
 
     public function toMail(object $notifiable): MailMessage
     {
-        $message = (new MailMessage)
-            ->subject(__('Your documents for :firm', ['firm' => $this->firmName]))
+        $message = $this->mail->message()
+            ->subject(__('Your documents for :firm', ['firm' => $this->mail->firmName]))
             ->greeting(__('Hello :name,', ['name' => $this->clientName]))
             ->line($this->waitingCount > 0
                 ? __(':firm is waiting for information from you. Everything they need is behind one link.', [
-                    'firm' => $this->firmName,
+                    'firm' => $this->mail->firmName,
                 ])
                 : __(':firm has set up a secure page where you can see anything they need from you.', [
-                    'firm' => $this->firmName,
+                    'firm' => $this->mail->firmName,
                 ]));
 
         return $message
@@ -76,7 +77,7 @@ final class ClientPortalLinkInviteNotification extends Notification implements S
             ->line(__('This link expires on :expires.', [
                 'expires' => $this->expiresAt
                     ->timezone(DisplayTimezones::default())
-                    ->format('j F Y, H:i (T)'),
+                    ->translatedFormat('j F Y, H:i (T)'),
             ]))
             ->line(__('If you did not expect this email, you can ignore it.'))
             ->tag('client_portal_link_invite')

@@ -38,6 +38,7 @@ export default function DocumentFileUploadForm({
     signUrl,
     ticketRequestData,
     visitOptions = {},
+    onUploaded,
     className = 'mt-2',
 }: {
     inputId: string;
@@ -47,6 +48,7 @@ export default function DocumentFileUploadForm({
     signUrl: string;
     ticketRequestData?: UploadTicketRequestData;
     visitOptions?: VisitOptions;
+    onUploaded?: () => void;
     className?: string;
 }) {
     const { t } = useTranslation();
@@ -81,6 +83,7 @@ export default function DocumentFileUploadForm({
                 setFiles([]);
                 form.reset('documents');
                 directUpload.reset();
+                onUploaded?.();
             },
         });
     };

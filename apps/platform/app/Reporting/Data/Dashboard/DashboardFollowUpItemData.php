@@ -21,5 +21,9 @@ final class DashboardFollowUpItemData extends Data
         public readonly ?string $since,
         /** Whole days between `since` and today, for a "9 days" style label. */
         public readonly ?int $days,
+        /** Outstanding items, and a viewer who may send reminders. */
+        public readonly bool $canRemind,
+        /** An invite or reminder already went out today. */
+        public readonly bool $contactedToday,
     ) {}
 }

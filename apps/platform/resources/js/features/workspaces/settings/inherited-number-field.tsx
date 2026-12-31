@@ -55,7 +55,7 @@ export default function InheritedNumberField({
             <FieldDescription>
                 {description}{' '}
                 {setting.platform_default === null
-                    ? t('Leave empty for no default.')
+                    ? t('Leave empty to turn this off for new dossiers.')
                     : t('Leave empty to use the standard :value :unit.', {
                           value: String(setting.platform_default),
                           unit,

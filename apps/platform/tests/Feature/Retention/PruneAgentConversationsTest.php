@@ -64,11 +64,10 @@ function seedAgentConversation(Tenant $tenant, int $daysAgo, bool $withMessage =
             'role' => 'user',
             'content' => 'Seeded message',
             'attachments' => '[]',
-            'tool_calls' => '[]',
-            'tool_results' => '[]',
+            'steps' => '[]',
             'usage' => '[]',
             'meta' => '[]',
-            'approval_state' => null,
+            'status' => 'completed',
             'created_at' => $at,
             'updated_at' => $at,
         ]);

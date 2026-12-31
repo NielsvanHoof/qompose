@@ -100,7 +100,9 @@ function StaffUploadOnBehalfFallback({
 }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
-    const triggerLabel = hasUpload
+    const replaces =
+        hasUpload && !(documentRequest.configuration?.allow_multiple ?? false);
+    const triggerLabel = replaces
         ? t('Replace on behalf of client')
         : t('Upload on behalf of client');
 

@@ -5,16 +5,13 @@ import { Button, LinkButton } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import type { ClientDetails } from '@/features/clients/types';
+import ClientLanguageField from '@/features/clients/manage/client-language-field';
+import type { EditableClient } from '@/features/clients/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import { show as showClient } from '@/routes/workspaces/clients';
 
-export default function EditClientForm({
-    client,
-}: {
-    client: Pick<ClientDetails, 'id' | 'name' | 'email'>;
-}) {
+export default function EditClientForm({ client }: { client: EditableClient }) {
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
 
@@ -55,6 +52,11 @@ export default function EditClientForm({
                         />
                         <InputError message={errors.email} />
                     </Field>
+
+                    <ClientLanguageField
+                        defaultLocale={client.locale}
+                        error={errors.locale}
+                    />
 
                     <Field orientation="horizontal" className="gap-3">
                         <Button type="submit" isDisabled={processing}>

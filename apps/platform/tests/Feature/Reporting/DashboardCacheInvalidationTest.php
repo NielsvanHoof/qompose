@@ -17,14 +17,10 @@ covers(InvalidatesTenantCaches::class);
 function invalidationMetricsFixture(): DashboardMetricsData
 {
     return new DashboardMetricsData(
-        clients: 3,
         openDossiers: 2,
         needsReview: 1,
         awaitingClient: 4,
         overdue: 0,
-        inReview: 1,
-        submittedDocumentRequests: 5,
-        outstandingDocumentRequests: 6,
         weeklyThroughput: [],
     );
 }
@@ -85,7 +81,7 @@ test('a write that moves a cached metric evicts', function (Closure $write): voi
 
 test('a write that moves nothing on the dashboard leaves it alone', function (Closure $write): void {
     // The point of the whole change: DocumentRequest is written on every client
-    // answer and every staff review, so evicting on `saved` kept the sixteen
+    // answer and every staff review, so evicting on `saved` kept the
     // aggregate counts behind the dashboard permanently cold on a busy firm.
     expect(dashboardCacheSurvives($write))->toBeTrue();
 })->with([

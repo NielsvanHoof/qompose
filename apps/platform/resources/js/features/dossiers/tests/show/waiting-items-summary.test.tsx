@@ -59,6 +59,7 @@ function dossier(documentRequests: DocumentRequest[]): Dossier {
         id: 7,
         document_requests: documentRequests,
         access_grants: [],
+        review_summary: { total: documentRequests.length },
         last_client_message_sent_at: null,
         has_outstanding_client_items: documentRequests.length > 0,
     } as unknown as Dossier;
@@ -79,16 +80,18 @@ describe('WaitingItemsSummary', () => {
 
         expect(
             screen.getByText(
-                'Nothing waiting — switch to Review when uploads arrive.',
+                'The client has provided everything you asked for.',
             ),
         ).toBeInTheDocument();
     });
 
-    /**
-     * This panel is the page's default content, so its empty state has to point
-     * somewhere real — a closed dossier has no Review left to switch to.
-     */
-    it('points a completed dossier at nothing instead of at Review', () => {
+    it('does not claim the client is done when nothing was asked yet', () => {
+        renderSummary([]);
+
+        expect(screen.getByText(/^No questions yet/)).toBeInTheDocument();
+    });
+
+    it('says a completed dossier is closed', () => {
         withDossierStatus('completed');
 
         renderSummary([request({ id: 1, status: 'accepted' })]);
@@ -218,7 +221,7 @@ describe('WaitingItemsSummary', () => {
 
         expect(
             screen.getByText(
-                'Nothing waiting — switch to Review when uploads arrive.',
+                'The client has provided everything you asked for.',
             ),
         ).toBeInTheDocument();
         expect(

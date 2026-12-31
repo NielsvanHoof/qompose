@@ -28,8 +28,8 @@ test("committed Laravel Cloud eu-west-1 CIDRs match the published API", async (t
     return;
   }
 
-  const body = await response.json() as { ipv4?: string[] } | string[];
-  const ipv4 = Array.isArray(body) ? body : body.ipv4;
+  const body = await response.json() as Record<string, { ipv4?: string[] } | undefined>;
+  const ipv4 = body["eu-west-1"]?.ipv4;
 
   assert.ok(Array.isArray(ipv4) && ipv4.length > 0, "API must return ipv4 addresses");
 

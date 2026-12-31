@@ -1,6 +1,8 @@
 import { Form, useHttp } from '@inertiajs/react';
+import type { FormComponentOptions } from '@inertiajs/core';
 import { Send, Sparkles } from 'lucide-react';
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import DossierReminderController from '@/actions/App/Dossiers/Http/Controllers/Reminders/DossierReminderController';
 import DossierReminderDraftController from '@/actions/App/Dossiers/Http/Controllers/Reminders/DossierReminderDraftController';
@@ -31,8 +33,18 @@ import { useTranslation } from '@/hooks/use-translation';
  */
 export default function DossierReminderComposeDialog({
     dossierId,
+    clientName,
+    trigger,
+    options,
+    onSent,
 }: {
     dossierId: number;
+    /** Names the recipient where the page itself does not. */
+    clientName?: string;
+    /** Replaces the default "Send reminder" button. */
+    trigger?: ReactNode;
+    options?: FormComponentOptions;
+    onSent?: () => void;
 }) {
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
@@ -63,13 +75,19 @@ export default function DossierReminderComposeDialog({
 
     return (
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-            <Button type="button">
-                <Send aria-hidden="true" />
-                {t('Send reminder')}
-            </Button>
+            {trigger ?? (
+                <Button type="button">
+                    <Send aria-hidden="true" />
+                    {t('Send reminder')}
+                </Button>
+            )}
             <Dialog className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t('Compose reminder')}</DialogTitle>
+                    <DialogTitle>
+                        {clientName
+                            ? t('Remind :client', { client: clientName })
+                            : t('Compose reminder')}
+                    </DialogTitle>
                     <DialogDescription>
                         {t(
                             'Generate a friendly draft, then edit it before sending.',
@@ -82,7 +100,12 @@ export default function DossierReminderComposeDialog({
                         tenant: currentWorkspace,
                         dossier: dossierId,
                     })}
-                    onSuccess={() => setOpen(false)}
+                    className="flex flex-col gap-4"
+                    options={options}
+                    onSuccess={() => {
+                        setOpen(false);
+                        onSent?.();
+                    }}
                 >
                     {({ errors, processing }) => (
                         <>

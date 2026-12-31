@@ -49,7 +49,8 @@ export type IndexQueryFilterOption = {
 
 export type IndexQueryFilter = {
     key: string;
-    type: 'search' | 'select';
+    /** `tabs` always stays visible above the other controls. */
+    type: 'search' | 'select' | 'tabs';
     label: string;
     options?: IndexQueryFilterOption[];
 };

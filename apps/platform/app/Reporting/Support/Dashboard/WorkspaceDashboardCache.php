@@ -17,8 +17,8 @@ use function sprintf;
  * Keys include the tenant id explicitly because PrefixCacheTask is disabled
  * in config/multitenancy.php — without it, firms would share cache entries.
  *
- * The date segment rolls over at midnight so time-relative metrics (overdue,
- * weekly trends) stay correct even when no data mutates.
+ * The date segment rolls over at midnight so the overdue count and weekly
+ * trend stay correct even when no data mutates.
  *
  * Two things must never be stored here:
  *
@@ -43,8 +43,8 @@ final class WorkspaceDashboardCache
      *
      * Past this the entry is still returned, but one request refreshes it after
      * the response is sent. Without that, every concurrent dashboard load at the
-     * moment of expiry runs getMetrics() — sixteen aggregate counts, four of them
-     * whereHas subqueries — at the same time.
+     * moment of expiry runs getMetrics() — four aggregate counts, three of them
+     * whereHas subqueries, plus the weekly trend — at the same time.
      */
     private const int FRESH_SECONDS = 120;
 
@@ -57,7 +57,7 @@ final class WorkspaceDashboardCache
      * dashboard errors for the rest of the TTL, for every tenant already cached.
      * A new segment simply misses instead, and the old entries age out on TTL.
      */
-    private const string SCHEMA_VERSION = 'v3';
+    private const string SCHEMA_VERSION = 'v4';
 
     /**
      * @param  Closure(): DashboardMetricsData  $callback
@@ -70,7 +70,7 @@ final class WorkspaceDashboardCache
         //
         // The callback must stay a closure. `$callback()->toArray(...)` looks
         // like a tidier first-class callable and is not one: that form evaluates
-        // `$callback()` immediately to find the receiver, so the sixteen
+        // `$callback()` immediately to find the receiver, so the
         // aggregate queries this cache exists to avoid would run on every call,
         // hit or miss. DashboardCacheInvalidationTest is what catches it.
         $cached = Cache::flexible(
@@ -83,20 +83,10 @@ final class WorkspaceDashboardCache
 
         if (is_array($cached)) {
             /** @var array{
-             *     clients: int,
              *     open_dossiers: int,
              *     needs_review: int,
              *     awaiting_client: int,
              *     overdue: int,
-             *     in_review: int,
-             *     submitted_document_requests: int,
-             *     outstanding_document_requests: int,
-             *     open_dossiers_this_week: int,
-             *     open_dossiers_last_week: int,
-             *     needs_review_this_week: int,
-             *     needs_review_last_week: int,
-             *     awaiting_client_this_week: int,
-             *     awaiting_client_last_week: int,
              *     weekly_throughput: list<array{week_start: string, documents_received: int}>
              * } $cached */
             return DashboardMetricsData::fromArray($cached);
@@ -113,7 +103,7 @@ final class WorkspaceDashboardCache
     }
 
     /**
-     * Date in the key so overdue / weekly-trend metrics roll over at midnight.
+     * Date in the key so the overdue count and weekly trend roll over at midnight.
      */
     private static function key(int $tenantId): string
     {

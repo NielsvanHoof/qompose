@@ -38,7 +38,7 @@ final readonly class ClientPortalReminderDispatcher implements ClientPortalRemin
         DossierReminderSource $source,
         ?string $customMessage = null,
     ): int {
-        $dossier->loadMissing(['client', 'tenant']);
+        $dossier->loadMissing(['client', 'tenant', 'responsibleUser']);
 
         $client = $dossier->client;
 
@@ -65,10 +65,10 @@ final readonly class ClientPortalReminderDispatcher implements ClientPortalRemin
                     dossier: $dossier,
                     portalUrl: $portalUrl,
                     expiresAt: $result['grant']->expires_at,
-                    firmName: $firmName,
+                    mail: ClientMail::from($firmName, $dossier->responsibleUser ?? $grantCreator),
                     source: $source,
                     customMessage: $customMessage,
-                )->locale($grantCreator->preferredLocale()),
+                )->locale($client->mailLocale($grantCreator->preferredLocale())),
             );
 
         return $result['grant']->id;

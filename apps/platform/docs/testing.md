@@ -35,6 +35,7 @@ tests/
 │                       # policy, query, and transition coverage (needs the DB)
 ├── Unit/               # Pure logic only — no DB, cache, or HTTP. Models/ gets
 │                       # the Laravel app for Eloquent but still no database.
+├── Browser/            # Smoke suite in real Chromium — see Browser checks
 ├── Architecture/       # Pure arch()/expect() rule checks — no app boot at all
 ├── fixtures/           # Shared test assets
 └── Pest.php            # Suite wiring and helpers
@@ -126,9 +127,15 @@ vi.mock('@inertiajs/react', () => ({ usePage: () => mockInertiaPage({ locale: 'e
 
 ## Browser checks
 
-There is no committed browser suite, and `decision-5` still stands: Feature/HTTP coverage plus Vitest is the gate for v1.0. What is installed is the one-off probe, not an E2E tier — `vendor/bin/pest --agent='visit("/login")->…'` for confirming a change actually renders, and for demo rehearsal.
+`tests/Browser` holds a small smoke suite that runs in real Chromium (`decision-13`): the main staff pages render without a JavaScript error, and the flows the product cannot work without still work. Add to it only for behaviour in JavaScript that a Feature test cannot reach; permissions, validation and tenant isolation stay in Feature tests.
 
-Chromium is not in the image. The Sail Dockerfile installs Playwright's *system* dependencies and sets `PLAYWRIGHT_BROWSERS_PATH=0`, which puts browsers under `node_modules/playwright-core/.local-browsers` — inside the bind mount, so they survive a container rebuild but not a fresh `npm ci`. Fetch them once per checkout:
+```bash
+vendor/bin/sail composer test:browser
+```
+
+That builds the frontend first, because tests load the built assets and would otherwise check an old build. The suite is not part of `artisan test`; CI runs it in the `browser` job.
+
+Chromium is not in the image. The Sail Dockerfile installs Playwright's *system* dependencies and sets `PLAYWRIGHT_BROWSERS_PATH=0`, which puts browsers under `node_modules/playwright-core/.local-browsers`, so a fresh `npm ci` removes them. Fetch them once per checkout:
 
 ```bash
 vendor/bin/sail npm run test:browser:install
@@ -136,9 +143,13 @@ vendor/bin/sail npm run test:browser:install
 
 Without it the plugin fails with "Playwright is outdated", which is misleading — the npm package is fine, the browser binaries are simply missing.
 
-Two traps worth knowing before you write a snippet:
+Playwright is held at `~1.65.0`. From 1.66 its server exits when its input closes, which is how the Pest plugin starts it, and every test fails with "is not running or has stopped unexpectedly". Lift the pin once [the plugin's fix](https://github.com/pestphp/pest-plugin-browser/pull/350) is released.
+
+Traps worth knowing before you write a test:
 
 - `phpunit.xml` pins the locale, so the UI renders in **English** under test even though `APP_LOCALE=nl` drives the running app. Press `Log in`, not `Inloggen`.
+- A bare `h1` is matched as text, not as a tag. Use `h1:visible`.
+- Tests take the default disk from your `.env`. Set `filesystems.default` and fake that disk before exercising an upload.
 - Charts animate on mount. A screenshot taken immediately after `navigate()` catches an empty plot area; `->wait(4)` before capturing, or assert on the SVG node count instead.
 
 Screenshots land in `tests/Browser/Screenshots/`, which is gitignored. Delete throwaways when you are done with them.

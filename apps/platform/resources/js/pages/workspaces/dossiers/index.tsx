@@ -9,7 +9,6 @@ import DossiersListCard from '@/features/dossiers/list/dossiers-list-card';
 import type { DossierSummary } from '@/features/dossiers/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
-import { index as clientIndex } from '@/routes/workspaces/clients';
 import {
     archived as archivedDossiers,
     create,
@@ -25,8 +24,8 @@ export default function DossierIndex({
     dossiers: Paginated<DossierSummary>;
     indexQuery: IndexQueryConfig;
     can_manage?: boolean;
-    /** Current Spatie filter bag — consumed by useIndexQuery via usePage(). */
-    filters?: Record<string, string>;
+    /** Current Spatie filter bag — read via usePage(). Empty arrives as []. */
+    filters?: Record<string, string> | [];
     sort?: string | null;
 }) {
     const currentWorkspace = useCurrentWorkspace();
@@ -64,12 +63,6 @@ export default function DossierIndex({
                             <Archive aria-hidden="true" />
                             {t('Archived')}
                         </LinkButton>
-                        <LinkButton
-                            variant="outline"
-                            href={clientIndex(currentWorkspace).url}
-                        >
-                            {t('Clients')}
-                        </LinkButton>
                         <LinkButton href={create(currentWorkspace).url}>
                             <Plus />
                             {t('New dossier')}
@@ -79,6 +72,7 @@ export default function DossierIndex({
 
                 <IndexQueryToolbar
                     config={indexQuery}
+                    compact
                     only={[
                         'dossiers',
                         'filters',

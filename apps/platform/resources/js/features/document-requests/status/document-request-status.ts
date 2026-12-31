@@ -11,7 +11,7 @@ export const DOCUMENT_REQUEST_STATUS_LABELS: Record<
     pending: 'Pending',
     submitted: 'Submitted',
     accepted: 'Approved',
-    rejected: 'Rejected',
+    rejected: 'Changes requested',
 };
 
 /**

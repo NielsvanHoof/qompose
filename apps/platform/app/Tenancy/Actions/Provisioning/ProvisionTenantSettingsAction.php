@@ -6,6 +6,7 @@ namespace App\Tenancy\Actions\Provisioning;
 
 use App\Tenancy\Models\Tenant;
 use App\Tenancy\Models\TenantSetting;
+use App\Tenancy\Support\Settings\FirmSettingBounds;
 
 final readonly class ProvisionTenantSettingsAction
 {
@@ -18,6 +19,7 @@ final readonly class ProvisionTenantSettingsAction
                 'ai_checklist_draft_enabled' => true,
                 'ai_reminder_draft_enabled' => true,
                 'ai_document_search_enabled' => true,
+                'default_reminder_interval_days' => FirmSettingBounds::NEW_FIRM_REMINDER_INTERVAL_DAYS,
             ],
         );
     }

@@ -5,6 +5,7 @@ import {
     fileTypeLabel,
     validateFileSize,
 } from '@/components/forms/validate-upload-file';
+import DropzonePrompt from '@/components/forms/dropzone-prompt';
 import InputError from '@/components/primitives/input-error';
 import {
     Attachment,
@@ -294,7 +295,10 @@ export default function FileDropzone({
                         id={hintId}
                         className="text-muted-foreground mt-1.5 text-xs"
                     >
-                        {t('Drop to replace or click to browse')}
+                        <DropzonePrompt
+                            pointer={t('Drop to replace or click to browse')}
+                            touch={t('Tap to choose another file')}
+                        />
                     </p>
                 </div>
             ) : (
@@ -324,7 +328,10 @@ export default function FileDropzone({
                         aria-hidden
                     />
                     <span className="text-sm font-medium">
-                        {t('Drop a file here or click to browse')}
+                        <DropzonePrompt
+                            pointer={t('Drop a file here or click to browse')}
+                            touch={t('Tap to choose a file')}
+                        />
                     </span>
                     <span id={hintId} className="text-muted-foreground text-xs">
                         {resolvedAcceptHint} ·{' '}

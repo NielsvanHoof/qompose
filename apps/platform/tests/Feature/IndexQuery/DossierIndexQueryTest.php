@@ -8,6 +8,7 @@ use App\Dossiers\Models\Dossier;
 use App\Dossiers\Queries\Lifecycle\FetchDossierIndexQuery;
 use App\Tenancy\Enums\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
 covers(FetchDossierIndexQuery::class);
@@ -20,16 +21,14 @@ test('dossier index toolbar metadata includes workflow filters and due date sort
     $toolbar = resolve(FetchDossierIndexQuery::class)->toolbarMetadata();
 
     expect($toolbar['defaults']['sort'])->toBe('-updated_at')
-        ->and(collect($toolbar['filters'])->pluck('key')->all())->toBe(['q', 'status', 'client', 'queue', 'responsible'])
-        ->and(collect($toolbar['filters'])->firstWhere('key', 'status')['options'] ?? [])
-        ->toHaveCount(4)
-        ->and(collect($toolbar['filters'])->firstWhere('key', 'queue')['options'] ?? [])
-        ->toHaveCount(3)
+        ->and(collect($toolbar['filters'])->pluck('key')->all())->toBe(['queue', 'q', 'client', 'responsible'])
+        ->and(collect($toolbar['filters'][0]['options'] ?? [])->pluck('value')->all())
+        ->toBe(['open', 'needs_review', 'overdue', 'awaiting_client', 'completed'])
         ->and(collect($toolbar['sorts'])->pluck('key')->all())
         ->toContain('-updated_at', 'title', 'status', 'due_date');
 });
 
-test('dossiers index filters by status and search', function (): void {
+test('dossiers index filters by search', function (): void {
     ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
 
     $client = Client::factory()->create([
@@ -53,22 +52,35 @@ test('dossiers index filters by status and search', function (): void {
     ]);
 
     $this->actingAs($owner)
-        ->get(workspaceRoute('workspaces.dossiers.index', $tenant).'?filter[status]=draft')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('workspaces/dossiers/index')
-            ->has('dossiers.data', 1)
-            ->where('dossiers.data.0.title', 'Payroll 2025')
-            ->where('dossiers.data.0.status', 'draft')
-            ->has('indexQuery'));
-
-    $this->actingAs($owner)
         ->get(workspaceRoute('workspaces.dossiers.index', $tenant).'?filter[q]=Payroll')
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->has('dossiers.data', 1)
             ->where('dossiers.data.0.reference', 'PAY-001'));
 });
+
+test('the open and completed views split the list by status', function (string $view, array $titles): void {
+    ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
+    $client = Client::factory()->create(['tenant_id' => $tenant->id]);
+
+    foreach (DossierStatus::cases() as $status) {
+        Dossier::factory()->create([
+            'tenant_id' => $tenant->id,
+            'client_id' => $client->id,
+            'title' => $status->value,
+            'status' => $status,
+        ]);
+    }
+
+    $this->actingAs($owner)
+        ->get(workspaceRoute('workspaces.dossiers.index', $tenant)."?filter[queue]={$view}&sort=title")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->where('dossiers.data', fn (Collection $rows): bool => $rows->pluck('title')->all() === $titles));
+})->with([
+    'open' => ['open', ['awaiting_client', 'draft', 'in_review']],
+    'completed' => ['completed', ['completed']],
+]);
 
 test('dossiers index filters by responsible staff member', function (): void {
     ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();

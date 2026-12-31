@@ -1,10 +1,9 @@
 import EmptyState from '@/components/primitives/empty-state';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { getQuestionnaireItemTypeDefinition } from '@/features/document-requests/item-types/definitions';
 import { getQuestionnaireItemTypePortalContent } from '@/features/document-requests/item-types/portal-registry';
 import { PortalCarriedForwardAnswer } from '@/features/document-requests/portal/portal-carried-forward-answer';
-import DocumentRequestStatusBadge from '@/features/document-requests/status/document-request-status-badge';
+import PortalRequestStatusBadge from '@/features/document-requests/portal/portal-request-status-badge';
+import { PortalSubmittedAnswer } from '@/features/document-requests/portal/portal-submitted-answer';
 import type { PortalDocumentRequest } from '@/features/document-requests/types';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
@@ -33,12 +32,17 @@ export default function PortalDocumentRequestsCard({
                         {t('Your form')}
                     </h2>
                     <p className="font-data text-muted-foreground text-sm tabular-nums">
-                        {t(':count fields', { count: documentRequests.length })}
+                        {documentRequests.length === 1
+                            ? t('1 question')
+                            : t(':count questions', {
+                                  count: documentRequests.length,
+                              })}
                     </p>
                 </div>
                 <p className="text-muted-foreground text-base text-pretty">
                     {t(
-                        'Complete each item. Submitted items stay locked while they are reviewed.',
+                        'You can change an answer until :firm has reviewed it.',
+                        { firm: firmName },
                     )}
                 </p>
             </div>
@@ -56,9 +60,6 @@ export default function PortalDocumentRequestsCard({
                     {documentRequests.map((documentRequest, index) => {
                         const isNext =
                             documentRequest.id === nextIncompleteRequestId;
-                        const definition = getQuestionnaireItemTypeDefinition(
-                            documentRequest.type,
-                        );
 
                         return (
                             <li
@@ -76,19 +77,17 @@ export default function PortalDocumentRequestsCard({
                                         {index + 1}
                                     </span>
                                     <div className="min-w-0 flex-1 space-y-1.5">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <h3 className="min-w-0 flex-1 text-lg font-medium text-pretty">
+                                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                                            <h3 className="min-w-0 text-lg font-medium text-pretty wrap-break-word sm:flex-1">
                                                 {documentRequest.title}
                                             </h3>
-                                            <Badge
-                                                variant="outline"
-                                                className="shrink-0"
-                                            >
-                                                {t(definition.label)}
-                                            </Badge>
-                                            <DocumentRequestStatusBadge
-                                                status={documentRequest.status}
-                                            />
+                                            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:mt-1">
+                                                <PortalRequestStatusBadge
+                                                    status={
+                                                        documentRequest.status
+                                                    }
+                                                />
+                                            </div>
                                         </div>
                                         {documentRequest.instructions ? (
                                             <p className="text-muted-foreground text-base text-pretty">
@@ -101,11 +100,11 @@ export default function PortalDocumentRequestsCard({
                                 <div className="border-border/60 space-y-4 border-t px-4 py-4 md:px-5">
                                     {documentRequest.status === 'rejected' &&
                                     documentRequest.rejection_reason ? (
-                                        <Alert variant="destructive">
+                                        <Alert className="border-warning-border bg-warning-muted text-warning-foreground">
                                             <AlertTitle>
-                                                {t('Changes requested')}
+                                                {t('Could you adjust this?')}
                                             </AlertTitle>
-                                            <AlertDescription>
+                                            <AlertDescription className="text-warning-foreground">
                                                 {
                                                     documentRequest.rejection_reason
                                                 }
@@ -142,12 +141,8 @@ function FieldFooter({
 }) {
     const { t } = useTranslation();
 
-    if (documentRequest.can_respond) {
-        return null;
-    }
-
     if (documentRequest.status === 'submitted') {
-        return (
+        return documentRequest.can_respond ? null : (
             <p className="text-muted-foreground text-sm">
                 {t('Submitted and waiting for review.')}
             </p>
@@ -188,6 +183,29 @@ function PortalRequestTypeContent({
             canRespond={canRespond}
         />
     );
+
+    if (canRespond && documentRequest.status === 'submitted') {
+        return (
+            <PortalSubmittedAnswer
+                documentRequest={documentRequest}
+                preview={
+                    <PortalContent
+                        dossierId={dossierId}
+                        documentRequest={documentRequest}
+                        canRespond={false}
+                    />
+                }
+                form={(onSaved) => (
+                    <PortalContent
+                        dossierId={dossierId}
+                        documentRequest={documentRequest}
+                        canRespond
+                        onSaved={onSaved}
+                    />
+                )}
+            />
+        );
+    }
 
     if (!canRespond || !documentRequest.is_carried_forward) {
         return content;

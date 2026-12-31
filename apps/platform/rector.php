@@ -26,6 +26,7 @@ use RectorLaravel\Rector\Class_\WithoutIncrementingPropertyToWithoutIncrementing
 use RectorLaravel\Rector\Class_\WithoutTimestampsPropertyToWithoutTimestampsAttributeRector;
 use RectorLaravel\Rector\Empty_\EmptyToBlankAndFilledFuncRector;
 use RectorLaravel\Rector\FuncCall\RemoveDumpDataDeadCodeRector;
+use RectorLaravel\Rector\FuncCall\UnlinkFuncCallToFileFacadeDeleteRector;
 use RectorLaravel\Rector\MethodCall\WhereToWhereLikeRector;
 use RectorLaravel\Set\LaravelSetList;
 
@@ -57,6 +58,9 @@ return RectorConfig::configure()
         // event parameter unregisters the listener silently (RemoveCurrentTenantFromContext).
         // Path globs in withSkip do not match here — skip the rule entirely.
         RemoveUnusedPublicMethodParameterRector::class,
+        // File::delete() suppresses failures. The temporary export archives hold client
+        // data, so an unlink() that fails must stay loud.
+        UnlinkFuncCallToFileFacadeDeleteRector::class,
         // Prefer classic $fillable/$hidden (and related Eloquent properties) over #[Fillable]
         // attributes — readable next to ide-helper PHPDoc. Composer-based Laravel 13 sets
         // would otherwise convert these back on every run. Command #[Signature] stays enabled.

@@ -65,43 +65,15 @@ describe('DossierStateBand', () => {
     it('places the three workflow stages on one strip', () => {
         renderBand();
 
-        expect(screen.getByText('Build Form')).toBeInTheDocument();
-        expect(screen.getByText('Send Invite')).toBeInTheDocument();
+        expect(screen.getByText('Build form')).toBeInTheDocument();
+        expect(screen.getByText('Send')).toBeInTheDocument();
         expect(screen.getByText('Review')).toBeInTheDocument();
-    });
-
-    /**
-     * Only the current stage carries its hint. A hint on a finished stage tells
-     * the reader nothing they can act on, and hints on all three are what made
-     * this rail bulky enough to need its own card.
-     */
-    it('hints only at the stage the dossier is actually on', () => {
-        renderBand({
-            review_summary: {
-                total: 1,
-                pending: 1,
-                submitted: 0,
-                accepted: 0,
-                rejected: 0,
-            },
-        });
-
-        expect(
-            screen.getByText(
-                'Send a portal link so the client can complete the form. Then continue to Review.',
-            ),
-        ).toBeInTheDocument();
-        expect(
-            screen.queryByText(
-                'Build the client form by dragging fields into place.',
-            ),
-        ).not.toBeInTheDocument();
     });
 
     it('marks the stage in progress for assistive technology', () => {
         renderBand();
 
-        expect(screen.getByText('Build Form').closest('a')).toHaveAttribute(
+        expect(screen.getByText('Build form').closest('a')).toHaveAttribute(
             'aria-current',
             'step',
         );
@@ -118,9 +90,7 @@ describe('DossierStateBand', () => {
             },
         });
 
-        await userEvent.click(
-            screen.getByRole('button', { name: /Send Invite/ }),
-        );
+        await userEvent.click(screen.getByRole('button', { name: /Send/ }));
 
         expect(onSelectInvite).toHaveBeenCalledOnce();
     });

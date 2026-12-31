@@ -70,7 +70,7 @@ final class ClientController extends Controller
         CreateClientAction $createClient,
         TenantHasAnyDossiersQuery $tenantHasAnyDossiers,
     ): RedirectResponse {
-        $createClient->handle($request->validated());
+        $client = $createClient->handle($request->validated());
 
         // First client with no dossiers yet → send staff into dossier creation.
         if (! $tenantHasAnyDossiers->handle()) {
@@ -81,8 +81,8 @@ final class ClientController extends Controller
         }
 
         return to_route(
-            'workspaces.clients.index',
-            $this->workspaceRouteParameters(),
+            'workspaces.clients.show',
+            $this->workspaceRouteParameters(['client' => $client]),
         );
     }
 
@@ -102,7 +102,7 @@ final class ClientController extends Controller
         $this->authorize('update', $client);
 
         return Inertia::render('workspaces/clients/edit', [
-            'client' => $client->only(['id', 'name', 'email']),
+            'client' => $client->only(['id', 'name', 'email', 'locale']),
         ]);
     }
 

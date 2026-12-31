@@ -7,6 +7,7 @@ import { Button, buttonVariants, LinkButton } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import DocumentScanBadge from '@/features/document-requests/scanning/document-scan-badge';
 import DocumentThumbnail from '@/features/document-requests/scanning/document-thumbnail';
+import { documentPreviewKind } from '@/features/document-requests/staff/review/document-preview-panel';
 import { ocrProcessingMessage } from '@/features/document-requests/staff/review/ocr-processing-copy';
 import { documentProcessingStatusLabel } from '@/features/document-requests/status/document-processing-status';
 import type {
@@ -31,7 +32,14 @@ export default function DocumentProcessingPanel({
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
     const { formatDateTime } = useFormatters();
-    const isComplete = uploadedDocument.processing_status === 'completed';
+    // The page behind this shows the file next to its extracted data, so it is
+    // worth opening as soon as either one is available.
+    const canView =
+        uploadedDocument.processing_status === 'completed' ||
+        (canDownload &&
+            uploadedDocument.scan_state === 'ready' &&
+            documentPreviewKind(uploadedDocument.original_filename) !==
+                'unsupported');
 
     return (
         <div className="bg-muted/50 space-y-3 rounded-md px-3 py-2 text-sm">
@@ -70,7 +78,7 @@ export default function DocumentProcessingPanel({
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {isComplete && (
+                    {canView && (
                         <LinkButton
                             variant="secondary"
                             size="sm"
@@ -79,7 +87,7 @@ export default function DocumentProcessingPanel({
                                 uploadedDocument: uploadedDocument.id,
                             })}
                         >
-                            {t('View extraction')}
+                            {t('View document')}
                         </LinkButton>
                     )}
                     {canDownload &&

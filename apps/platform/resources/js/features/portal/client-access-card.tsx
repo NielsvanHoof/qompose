@@ -1,9 +1,8 @@
-import { Form, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import ClientAccessGrantController from '@/actions/App/ClientPortal/Http/Controllers/Access/ClientAccessGrantController';
 import EmptyState from '@/components/primitives/empty-state';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogClose,
@@ -13,7 +12,6 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import type { AccessGrant } from '@/features/portal/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useFormatters } from '@/hooks/use-formatters';
@@ -21,7 +19,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { inlineActionOptions } from '@/lib/inline-action-options';
 
 /**
- * Lists access grants and creates a new 7-day portal link (optionally emailed).
+ * Lists the links that open this dossier. SendToClientDialog creates them.
  * The dossier workbench names and describes the panel; this renders the body.
  *
  * Live client-level links appear here too, read-only and labelled. Revoking
@@ -30,25 +28,22 @@ import { inlineActionOptions } from '@/lib/inline-action-options';
  * client's page, which is where the button lives.
  */
 export default function ClientAccessCard({
-    dossierId,
-    clientEmail,
     accessGrants,
-    canCreate,
 }: {
-    dossierId: number;
-    clientEmail: string;
     accessGrants: AccessGrant[];
-    canCreate: boolean;
 }) {
-    const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
     const { formatDateTime } = useFormatters();
-    const [sendInvite, setSendInvite] = useState(true);
 
     return (
         <div className="space-y-4">
             {accessGrants.length === 0 ? (
-                <EmptyState title={t('No portal links yet.')} />
+                <EmptyState
+                    title={t('No portal links yet.')}
+                    description={t(
+                        'Send this dossier to the client to create their first link.',
+                    )}
+                />
             ) : (
                 <div className="divide-y rounded-md border">
                     {accessGrants.map((grant) => (
@@ -89,61 +84,6 @@ export default function ClientAccessCard({
                         </div>
                     ))}
                 </div>
-            )}
-
-            {canCreate && (
-                <Form
-                    {...ClientAccessGrantController.store.form({
-                        tenant: currentWorkspace,
-                        dossier: dossierId,
-                    })}
-                >
-                    {({ processing }) => (
-                        <>
-                            <input
-                                type="hidden"
-                                name="expires_in_days"
-                                value="7"
-                            />
-                            {/* Checkbox posts "1" when checked; omitted when unchecked. */}
-                            <input
-                                type="hidden"
-                                name="send_invite"
-                                value={sendInvite ? '1' : '0'}
-                            />
-                            <FieldGroup className="gap-3">
-                                <Field
-                                    orientation="horizontal"
-                                    className="gap-2"
-                                >
-                                    <Checkbox
-                                        id="send_invite"
-                                        isSelected={sendInvite}
-                                        onChange={(checked) =>
-                                            setSendInvite(checked === true)
-                                        }
-                                    />
-                                    <FieldLabel htmlFor="send_invite">
-                                        {t('Email invite to :email', {
-                                            email: clientEmail,
-                                        })}
-                                    </FieldLabel>
-                                </Field>
-                                <Field orientation="horizontal">
-                                    <Button
-                                        type="submit"
-                                        isDisabled={processing}
-                                        variant="secondary"
-                                    >
-                                        {sendInvite
-                                            ? t('Create link & email client')
-                                            : t('Create 7-day portal link')}
-                                    </Button>
-                                </Field>
-                            </FieldGroup>
-                        </>
-                    )}
-                </Form>
             )}
         </div>
     );

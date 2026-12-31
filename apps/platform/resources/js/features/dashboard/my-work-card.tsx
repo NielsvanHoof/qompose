@@ -1,163 +1,113 @@
-import { Link } from '@inertiajs/react';
-import {
-    CalendarClock,
-    CircleAlert,
-    FolderOpen,
-    ScanSearch,
-} from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
 import DaysRemainingLabel from '@/components/primitives/days-remaining-label';
 import EmptyState from '@/components/primitives/empty-state';
 import {
     Card,
+    CardAction,
     CardContent,
-    CardDescription,
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    DashboardDossierRow,
+    DashboardList,
+    dashboardRowClass,
+} from '@/features/dashboard/dashboard-dossier-list';
 import type { DashboardMyWork } from '@/features/dashboard/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import {
-    index as dossierIndex,
-    show as showDossier,
-} from '@/routes/workspaces/dossiers';
+import { index as dossierIndex } from '@/routes/workspaces/dossiers';
 
 /**
- * The signed-in user's own queue: three counters and a short dated agenda.
- *
- * Every other widget on the dashboard is firm-wide, so this is the only place
- * that answers "what is mine".
+ * What the signed-in user should pick up next: submissions to review, then
+ * their own deadlines, most urgent first.
  */
 export default function MyWorkCard({ myWork }: { myWork: DashboardMyWork }) {
     const { t } = useTranslation();
     const currentWorkspace = useCurrentWorkspace();
+    const responsible = usePage().props.auth.user?.id;
 
-    const stats = [
-        {
-            key: 'assigned',
-            label: t('Assigned to you'),
-            count: myWork.assigned_open,
-            icon: FolderOpen,
-            tone: 'text-muted-foreground bg-muted',
-        },
-        {
-            key: 'review',
-            label: t('Awaiting your review'),
-            count: myWork.awaiting_my_review,
-            icon: ScanSearch,
-            tone: 'text-primary bg-primary/10',
-        },
-        {
-            key: 'overdue',
-            label: t('Overdue'),
-            count: myWork.overdue,
-            icon: CircleAlert,
-            tone: 'text-destructive bg-destructive/10',
-        },
-    ] as const;
+    const isEmpty =
+        myWork.awaiting_my_review === 0 && myWork.agenda.length === 0;
 
     return (
-        <Card>
+        <Card className={cn('h-full rounded-xl shadow-xs', !isEmpty && 'pb-0')}>
             <CardHeader>
                 <CardTitle>{t('Your work')}</CardTitle>
-                <CardDescription>
-                    {t('Dossiers you are responsible for.')}
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="grid gap-2 sm:grid-cols-3">
-                    {stats.map((stat) => (
-                        <div
-                            key={stat.key}
-                            className="rounded-lg border px-3 py-2"
-                        >
-                            <span className="text-muted-foreground flex items-center gap-2 text-xs">
-                                <span
-                                    className={cn(
-                                        'flex size-6 shrink-0 items-center justify-center rounded-md',
-                                        stat.tone,
-                                    )}
-                                >
-                                    <stat.icon
-                                        className="size-3.5"
-                                        aria-hidden
-                                    />
-                                </span>
-                                {stat.label}
-                            </span>
-                            <p className="font-data mt-1 text-2xl font-semibold tabular-nums">
-                                {stat.count}
-                            </p>
-                        </div>
-                    ))}
-                </div>
-
-                {myWork.assigned_open === 0 ? (
-                    <EmptyState
-                        variant="compact"
-                        title={t('Nothing is assigned to you right now.')}
-                        description={t(
-                            "No dossiers assigned to you yet. When you're set as responsible, they'll show up here.",
-                        )}
-                    />
-                ) : (
-                    <div className="space-y-2">
-                        <p className="text-muted-foreground text-xs font-medium">
-                            {t('Next due')}
-                        </p>
-
-                        {myWork.agenda.length === 0 ? (
-                            <p className="text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-sm">
-                                {t(
-                                    'Nothing of yours is due in the next 7 days.',
-                                )}
-                            </p>
-                        ) : (
-                            <ul className="space-y-1.5">
-                                {myWork.agenda.map((item) => (
-                                    <li key={item.id}>
-                                        <Link
-                                            href={showDossier({
-                                                tenant: currentWorkspace,
-                                                dossier: item.id,
-                                            })}
-                                            className="hover:bg-muted/50 focus-visible:ring-ring flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                                        >
-                                            <span className="min-w-0">
-                                                <span className="block truncate text-sm font-medium">
-                                                    {item.title}
-                                                </span>
-                                                <span className="text-muted-foreground block truncate text-xs">
-                                                    {item.client_name}
-                                                </span>
-                                            </span>
-                                            <DaysRemainingLabel
-                                                daysRemaining={
-                                                    item.days_remaining
-                                                }
-                                                className="text-xs"
-                                            />
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-
+                {myWork.assigned_open > 0 && (
+                    <CardAction className="row-span-1">
                         <Link
                             href={dossierIndex(currentWorkspace, {
                                 query: {
-                                    filter: { queue: 'overdue' },
+                                    filter: { queue: 'open', responsible },
                                 },
                             })}
-                            className="text-muted-foreground focus-visible:ring-ring inline-flex items-center gap-1.5 text-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                            className="text-muted-foreground focus-visible:ring-ring rounded-sm text-xs underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                         >
-                            <CalendarClock className="size-3.5" aria-hidden />
-                            {t('See everything overdue')}
+                            {t('View all (:count)', {
+                                count: myWork.assigned_open,
+                            })}
                         </Link>
-                    </div>
+                    </CardAction>
                 )}
-            </CardContent>
+            </CardHeader>
+
+            {isEmpty ? (
+                <CardContent>
+                    <EmptyState
+                        title={
+                            myWork.assigned_open === 0
+                                ? t('Nothing is assigned to you right now.')
+                                : t(
+                                      'Nothing of yours is due in the next 7 days.',
+                                  )
+                        }
+                    />
+                </CardContent>
+            ) : (
+                <DashboardList>
+                    {myWork.awaiting_my_review > 0 && (
+                        <li>
+                            <Link
+                                href={dossierIndex(currentWorkspace, {
+                                    query: {
+                                        filter: {
+                                            queue: 'needs_review',
+                                            responsible,
+                                        },
+                                    },
+                                })}
+                                className={dashboardRowClass}
+                            >
+                                <span className="text-sm font-medium">
+                                    {t('Awaiting your review')}
+                                </span>
+                                <span className="font-data text-primary text-sm font-semibold">
+                                    {myWork.awaiting_my_review}
+                                </span>
+                            </Link>
+                        </li>
+                    )}
+                    {myWork.agenda.map((item) => (
+                        <DashboardDossierRow
+                            key={item.id}
+                            dossierId={item.id}
+                            title={item.title}
+                            clientName={item.client_name}
+                        >
+                            <DaysRemainingLabel
+                                daysRemaining={item.days_remaining}
+                            />
+                        </DashboardDossierRow>
+                    ))}
+                    {myWork.agenda.length === 0 && (
+                        <li className="text-muted-foreground px-(--card-spacing) py-3 text-xs">
+                            {t('Nothing of yours is due in the next 7 days.')}
+                        </li>
+                    )}
+                </DashboardList>
+            )}
         </Card>
     );
 }

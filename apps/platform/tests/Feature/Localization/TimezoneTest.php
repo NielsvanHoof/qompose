@@ -6,6 +6,7 @@ use App\Accounts\Actions\Localization\ResolveApplicationTimezoneAction;
 use App\Accounts\Models\User;
 use App\Accounts\Support\Localization\DisplayTimezones;
 use App\ClientPortal\Notifications\Outreach\ClientPortalInviteNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Models\Dossier;
 use App\Tenancy\Notifications\Members\WorkspaceMemberInviteNotification;
@@ -215,7 +216,7 @@ test('client portal invite mail renders the expiry in the configured display tim
         dossier: $dossier,
         portalUrl: 'https://example.test/portal/token',
         expiresAt: CarbonImmutable::parse('2026-07-15 12:00:00', 'UTC'),
-        firmName: 'Acme',
+        mail: new ClientMail('Acme'),
     );
 
     $mail = $notification->toMail(new AnonymousNotifiable);

@@ -19,8 +19,11 @@ use App\Platform\Enums\DataSubjectRequestStatus;
 use App\Platform\Enums\DataSubjectRequestType;
 use App\Platform\Jobs\DataSubject\GenerateDataSubjectExportJob;
 use App\Platform\Models\DataSubjectRequest;
+use App\Platform\Models\PendingFileDeletion;
 use App\Platform\Transitions\DataSubject\DataSubjectRequestTransitions;
 use App\Tenancy\Models\Tenant;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -203,6 +206,73 @@ test('an export artefact expires so a copy of one person does not linger', funct
     $this->travel((int) config('retention.data_subject_export_hours') + 1)->hours();
 
     expect($request->isDownloadable())->toBeFalse();
+});
+
+test('an expired export archive is deleted and its request is kept', function (): void {
+    Storage::fake('local');
+    config(['exports.disk' => 'local']);
+
+    ['owner' => $owner, 'client' => $client] = dataSubjectFixture();
+    $expired = storedDataSubjectExport($client, $owner);
+    $expiredPath = (string) $expired->path;
+    $expired->forceFill(['expires_at' => now()->subMinute()])->save();
+    $current = storedDataSubjectExport($client, $owner);
+
+    $this->artisan('retention:prune-data-subject-exports')->assertSuccessful();
+
+    Storage::disk('local')->assertMissing($expiredPath)->assertExists((string) $current->path);
+    expect($expired->refresh()->path)->toBeNull()
+        ->and($expired->status)->toBe(DataSubjectRequestStatus::Completed)
+        ->and($expired->completed_at)->not->toBeNull()
+        ->and($current->refresh()->isDownloadable())->toBeTrue()
+        ->and(PendingFileDeletion::query()->toBase()->exists())->toBeFalse();
+});
+
+test('an expired export archive storage fails to delete is retried by the nightly purge', function (): void {
+    Storage::fake('local');
+    config(['exports.disk' => 'local']);
+
+    ['owner' => $owner, 'client' => $client] = dataSubjectFixture();
+    $expired = storedDataSubjectExport($client, $owner);
+    $path = (string) $expired->path;
+    $expired->forceFill(['expires_at' => now()->subMinute()])->save();
+    $storage = Storage::disk('local');
+
+    Exceptions::fake();
+    $broken = Mockery::mock(Filesystem::class);
+    $broken->shouldReceive('delete')->andThrow(new RuntimeException('S3 503'));
+    Storage::set('local', $broken);
+
+    $this->artisan('retention:prune-data-subject-exports')->assertFailed();
+
+    expect($storage->exists($path))->toBeTrue()
+        ->and(PendingFileDeletion::query()->sole()->path)->toBe($path);
+
+    Storage::set('local', $storage);
+    $this->artisan('retention:purge-legal')->assertSuccessful();
+
+    expect($storage->exists($path))->toBeFalse();
+});
+
+test('purging a client deletes its stored data exports', function (): void {
+    Storage::fake('local');
+    config(['exports.disk' => 'local', 'retention.archived_days' => 1095]);
+
+    ['owner' => $owner, 'client' => $client, 'dossier' => $dossier] = dataSubjectFixture();
+    $export = storedDataSubjectExport($client, $owner);
+    $path = (string) $export->path;
+
+    foreach ([$dossier, $client] as $record) {
+        $record->delete();
+        $record->forceFill(['deleted_at' => now()->subDays(1096)])->saveQuietly();
+    }
+
+    $this->artisan('retention:purge-legal')->assertSuccessful();
+
+    Storage::disk('local')->assertMissing($path);
+    expect(Client::queryWithoutTenantScope()->withTrashed()->find($client->id))->toBeNull()
+        ->and(DataSubjectRequest::queryWithoutTenantScope()->find($export->id))->toBeNull()
+        ->and(PendingFileDeletion::queryWithoutTenantScope()->toBase()->exists())->toBeFalse();
 });
 
 test('generating twice does nothing the second time', function (): void {
@@ -466,3 +536,12 @@ describe('fulfilment claim', function (): void {
         expect($request->refresh()->status)->toBe(DataSubjectRequestStatus::Completed);
     });
 });
+
+function storedDataSubjectExport(Client $client, User $owner): DataSubjectRequest
+{
+    $request = resolve(LogDataSubjectRequestAction::class)
+        ->handle($client, $owner, DataSubjectRequestType::Export);
+    resolve(GenerateDataSubjectExportAction::class)->handle($request, dataSubjectExportStaleCutoff());
+
+    return $request->refresh();
+}

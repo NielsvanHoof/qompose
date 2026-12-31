@@ -31,6 +31,8 @@ final readonly class LogClientPortalReminderFailed
             return;
         }
 
+        $source = $event->notification->source->value;
+
         try {
             $grant = ClientAccessGrant::queryWithoutTenantScope()
                 ->whereKey($event->notification->grantId)
@@ -46,7 +48,7 @@ final readonly class LogClientPortalReminderFailed
                 return;
             }
 
-            $this->tenantContext->runForTenant($tenant, function () use ($grant, $event): void {
+            $this->tenantContext->runForTenant($tenant, function () use ($grant, $event, $source): void {
                 // Reminder bookkeeping is per dossier by definition. A
                 // client-scoped link names no dossier, and only the per-dossier
                 // reminder dispatcher mints grants that get here, so this guards
@@ -62,7 +64,7 @@ final readonly class LogClientPortalReminderFailed
                     $dossier,
                     [
                         'grant_id' => $grant->id,
-                        'source' => $event->notification->source->value,
+                        'source' => $source,
                         'channel' => $event->channel,
                     ],
                     includeRequestContext: false,

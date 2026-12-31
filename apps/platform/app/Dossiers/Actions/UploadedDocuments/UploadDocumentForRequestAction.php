@@ -72,7 +72,7 @@ final readonly class UploadDocumentForRequestAction
         $stored = $this->moveIntoPlace($upload, $directory);
         $path = $stored->path;
 
-        /** @var array{disk: string, path: string}|null $replacedFile */
+        /** @var array{disk: string, path: string, thumbnail_path: string|null}|null $replacedFile */
         $replacedFile = null;
 
         try {
@@ -113,12 +113,18 @@ final readonly class UploadDocumentForRequestAction
                     'processing_error' => null,
                     'processing_started_at' => null,
                     'processing_finished_at' => null,
+                    // The verdict and preview describe the previous file. Kept,
+                    // they would show an unscanned file as clean.
+                    'malware_scan_status' => null,
+                    'malware_scanned_at' => null,
+                    'thumbnail_path' => null,
                 ];
 
                 if ($existing instanceof UploadedDocument) {
                     $replacedFile = [
                         'disk' => $existing->disk,
                         'path' => $existing->path,
+                        'thumbnail_path' => $existing->thumbnail_path,
                     ];
 
                     $existing->update($attributes);
@@ -162,6 +168,16 @@ final readonly class UploadDocumentForRequestAction
                 $replacedFile['path'],
                 'Failed to remove the file replaced by a newer document upload.',
             );
+
+            $replacedThumbnail = $replacedFile['thumbnail_path'];
+
+            if ($replacedThumbnail !== null && $replacedThumbnail !== '') {
+                $this->deleteFileWithoutMaskingFailure(
+                    $replacedFile['disk'],
+                    $replacedThumbnail,
+                    'Failed to remove the thumbnail replaced by a newer document upload.',
+                );
+            }
         }
 
         return $uploadedDocument;

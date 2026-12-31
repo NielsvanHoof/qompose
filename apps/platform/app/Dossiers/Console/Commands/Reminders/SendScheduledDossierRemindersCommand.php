@@ -20,6 +20,7 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 use function Laravel\Prompts\info;
 
@@ -38,32 +39,39 @@ final class SendScheduledDossierRemindersCommand extends Command
     public function handle(): int
     {
         $sentCount = 0;
+        $failedCount = 0;
 
         foreach (Tenant::query()->cursor() as $tenant) {
-            $sentCount += $this->tenantContext->runForTenant(
+            $result = $this->tenantContext->runForTenant(
                 $tenant,
-                fn (): int => $this->sendForCurrentTenant($tenant),
+                fn (): array => $this->sendForCurrentTenant($tenant),
             );
+            $sentCount += $result['sent'];
+            $failedCount += $result['failed'];
         }
 
         info(__('Sent :count scheduled client reminders.', [
             'count' => $sentCount,
         ]));
 
-        return self::SUCCESS;
+        return $failedCount === 0 ? self::SUCCESS : self::FAILURE;
     }
 
-    private function sendForCurrentTenant(Tenant $tenant): int
+    /**
+     * @return array{sent: int, failed: int}
+     */
+    private function sendForCurrentTenant(Tenant $tenant): array
     {
         /** @var Collection<int, User> $activeUsers */
         $activeUsers = $this->fetchActiveUsersForTenant->handle($tenant);
         $fallbackUser = $activeUsers->first();
 
         if (! $fallbackUser instanceof User) {
-            return 0;
+            return ['sent' => 0, 'failed' => 0];
         }
 
         $sentCount = 0;
+        $failedCount = 0;
 
         $dueDossiersQuery = Dossier::query()
             ->whereHas('documentRequests', function (Builder $documentRequestQuery): void {
@@ -83,6 +91,7 @@ final class SendScheduledDossierRemindersCommand extends Command
                 $activeUsers,
                 $fallbackUser,
                 &$sentCount,
+                &$failedCount,
             ): void {
                 foreach ($dossiers as $dossier) {
                     $grantCreator = $dossier->responsible_user_id === null
@@ -114,11 +123,21 @@ final class SendScheduledDossierRemindersCommand extends Command
                             'next_reminder_at' => null,
                             'reminder_interval_days' => null,
                         ])->save();
+                    } catch (Throwable $exception) {
+                        // One dossier must not hold back every reminder after
+                        // it, in this firm and the next. The send rolled back,
+                        // so it is still due and the next run tries it again.
+                        report($exception);
+                        Log::error('Scheduled dossier reminder failed and will be retried.', [
+                            'dossier_id' => $dossier->id,
+                            'tenant_id' => $dossier->tenant_id,
+                        ]);
+                        $failedCount++;
                     }
                 }
             },
         );
 
-        return $sentCount;
+        return ['sent' => $sentCount, 'failed' => $failedCount];
     }
 }

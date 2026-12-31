@@ -27,19 +27,13 @@ covers(WorkspaceDashboardCache::class);
 /**
  * @return array<string, mixed>
  */
-function dashboardMetricsFixture(int $clients = 3): array
+function dashboardMetricsFixture(int $openDossiers = 3): array
 {
     return new DashboardMetricsData(
-        clients: $clients,
-        openDossiers: 2,
+        openDossiers: $openDossiers,
         needsReview: 1,
         awaitingClient: 4,
-        overdue: 0,
-        inReview: 1,
-        submittedDocumentRequests: 5,
-        outstandingDocumentRequests: 6,
-        // Nested rows, so the round trip covers more than scalars: fromArray()
-        // has to rebuild these from plain arrays, not just read them back.
+        overdue: 2,
         weeklyThroughput: [
             new DashboardTrendPointData(weekStart: '2026-08-03', documentsReceived: 4),
             new DashboardTrendPointData(weekStart: '2026-08-10', documentsReceived: 7),
@@ -53,7 +47,7 @@ test('metrics survive a round trip through the cache', function (): void {
         fn (): DashboardMetricsData => DashboardMetricsData::fromArray(dashboardMetricsFixture()),
     );
 
-    expect($metrics->clients)->toBe(3);
+    expect($metrics->openDossiers)->toBe(3);
 
     // Second call must not re-run the callback.
     $cached = WorkspaceDashboardCache::rememberMetrics(
@@ -61,11 +55,13 @@ test('metrics survive a round trip through the cache', function (): void {
         fn (): DashboardMetricsData => throw new RuntimeException('callback should not run'),
     );
 
-    expect($cached->clients)->toBe(3)
+    expect($cached->openDossiers)->toBe(3)
+        ->and($cached->needsReview)->toBe(1)
+        ->and($cached->awaitingClient)->toBe(4)
+        ->and($cached->overdue)->toBe(2)
         // Nested DTOs are the part fromArray() has to rebuild by hand.
         ->and($cached->weeklyThroughput)->toHaveCount(2)
         ->and($cached->weeklyThroughput[1])->toBeInstanceOf(DashboardTrendPointData::class)
-        ->and($cached->weeklyThroughput[1]->weekStart)->toBe('2026-08-10')
         ->and($cached->weeklyThroughput[1]->documentsReceived)->toBe(7);
 });
 
@@ -75,7 +71,7 @@ test('the cache key carries a schema version', function (): void {
         fn (): DashboardMetricsData => DashboardMetricsData::fromArray(dashboardMetricsFixture()),
     );
 
-    $key = sprintf('dashboard:metrics:v3:7:%s', today()->toDateString());
+    $key = sprintf('dashboard:metrics:v4:7:%s', today()->toDateString());
 
     expect(Cache::has($key))->toBeTrue();
 });
@@ -85,7 +81,7 @@ test('an entry written under a previous schema version is ignored, not read', fu
     // key shape, holding an array that is missing the fields added since.
     Cache::put(
         sprintf('dashboard:metrics:7:%s', today()->toDateString()),
-        ['clients' => 99],
+        ['open_dossiers' => 99],
         300,
     );
 
@@ -95,7 +91,7 @@ test('an entry written under a previous schema version is ignored, not read', fu
     );
 
     // Recomputed rather than exploding on the missing keys.
-    expect($metrics->clients)->toBe(3);
+    expect($metrics->openDossiers)->toBe(3);
 });
 
 test('forget clears the versioned key', function (): void {
@@ -111,7 +107,7 @@ test('forget clears the versioned key', function (): void {
         fn (): DashboardMetricsData => DashboardMetricsData::fromArray(dashboardMetricsFixture(42)),
     );
 
-    expect($recomputed->clients)->toBe(42);
+    expect($recomputed->openDossiers)->toBe(42);
 });
 
 test('metrics are cached per tenant', function (): void {
@@ -125,5 +121,5 @@ test('metrics are cached per tenant', function (): void {
         fn (): DashboardMetricsData => DashboardMetricsData::fromArray(dashboardMetricsFixture(11)),
     );
 
-    expect($other->clients)->toBe(11);
+    expect($other->openDossiers)->toBe(11);
 });

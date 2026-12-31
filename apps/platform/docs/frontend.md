@@ -134,8 +134,7 @@ Translations are loaded via `LoadFrontendTranslationsAction` and shared to Inert
 
 - **Vitest** — tests live in a `tests/` subfolder next to what they cover, not beside the implementation file: `features/<domain>/tests/...`, `hooks/tests/...`, `lib/tests/...`, `components/<group>/tests/...`, mirroring the path of the file under test. Run with `npm test`.
 - **Pest Feature tests** — assert HTTP/Inertia contracts server-side. See [Testing](testing.md).
-
-The Pest browser plugin is installed but not used yet. Prefer Feature tests with `assertInertia` over browser automation unless you explicitly adopt Playwright.
+- **Pest browser tests** — a small smoke suite in `tests/Browser`. Prefer Feature tests with `assertInertia` for anything they can reach. See [Browser checks](testing.md#browser-checks).
 
 ## Codegen checklist
 

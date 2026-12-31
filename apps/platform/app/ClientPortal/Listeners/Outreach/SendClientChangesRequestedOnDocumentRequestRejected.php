@@ -7,6 +7,7 @@ namespace App\ClientPortal\Listeners\Outreach;
 use App\Audit\Actions\LogAuditActivityAction;
 use App\Audit\Enums\AuditEvent;
 use App\ClientPortal\Actions\Outreach\SendClientChangesRequestedNotificationAction;
+use App\ClientPortal\Models\ClientAccessGrant;
 use App\Dossiers\Events\DocumentRequests\DocumentRequestRejected;
 
 /**
@@ -24,13 +25,21 @@ final readonly class SendClientChangesRequestedOnDocumentRequestRejected
 
     public function handle(DocumentRequestRejected $event): void
     {
-        $this->sendClientChangesRequestedNotification->handle($event->documentRequest);
+        $grant = $this->sendClientChangesRequestedNotification->handle(
+            $event->documentRequest,
+            $event->reviewer,
+        );
+
+        if (! $grant instanceof ClientAccessGrant) {
+            return;
+        }
 
         $this->logAuditActivity->handle(
             AuditEvent::ClientChangesRequestedQueued,
             $event->documentRequest,
             [
                 'dossier_id' => $event->documentRequest->dossier_id,
+                'client_access_grant_id' => $grant->id,
                 'channel' => 'mail',
             ],
             $event->reviewer,

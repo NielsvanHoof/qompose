@@ -3,6 +3,7 @@ import Heading from '@/components/primitives/heading';
 import CreateDossierForm from '@/features/dossiers/create/create-dossier-form';
 import type {
     DossierClientOption,
+    DossierTemplateChoice,
     ResponsibleStaffOption,
 } from '@/features/dossiers/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
@@ -15,9 +16,13 @@ import {
 export default function CreateDossier({
     clients,
     responsible_staff: responsibleStaff,
+    templates,
+    can_create_client: canCreateClient,
 }: {
     clients: DossierClientOption[];
     responsible_staff: ResponsibleStaffOption[];
+    templates: DossierTemplateChoice[];
+    can_create_client: boolean;
 }) {
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
@@ -44,13 +49,15 @@ export default function CreateDossier({
                     level={1}
                     title={t('New dossier')}
                     description={t(
-                        'Create a document collection for an existing client.',
+                        'Choose who it is for and what you need from them.',
                     )}
                 />
 
                 <CreateDossierForm
                     clients={clients}
                     responsibleStaff={responsibleStaff}
+                    templates={templates}
+                    canCreateClient={canCreateClient}
                 />
             </div>
         </>

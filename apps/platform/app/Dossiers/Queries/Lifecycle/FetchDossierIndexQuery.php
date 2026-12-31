@@ -62,29 +62,20 @@ final class FetchDossierIndexQuery extends PaginatedIndexQuery
     {
         return [
             'filters' => [
-                ['key' => 'q', 'type' => 'search', 'label' => __('Search')],
                 [
-                    'key' => 'status',
-                    'type' => 'select',
-                    'label' => __('Status'),
+                    'key' => 'queue',
+                    'type' => 'tabs',
+                    'label' => __('Dossier view'),
                     'options' => [
-                        ['value' => 'draft', 'label' => __('Draft')],
+                        ['value' => 'open', 'label' => __('Open')],
+                        ['value' => 'needs_review', 'label' => __('Needs review')],
+                        ['value' => 'overdue', 'label' => __('Overdue')],
                         ['value' => 'awaiting_client', 'label' => __('Awaiting client')],
-                        ['value' => 'in_review', 'label' => __('In review')],
                         ['value' => 'completed', 'label' => __('Completed')],
                     ],
                 ],
+                ['key' => 'q', 'type' => 'search', 'label' => __('Search')],
                 ['key' => 'client', 'type' => 'search', 'label' => __('Client')],
-                [
-                    'key' => 'queue',
-                    'type' => 'select',
-                    'label' => __('Workflow queue'),
-                    'options' => [
-                        ['value' => 'needs_review', 'label' => __('Needs review')],
-                        ['value' => 'awaiting_client', 'label' => __('Awaiting client')],
-                        ['value' => 'overdue', 'label' => __('Overdue')],
-                    ],
-                ],
                 [
                     'key' => 'responsible',
                     'type' => 'select',
@@ -133,7 +124,6 @@ final class FetchDossierIndexQuery extends PaginatedIndexQuery
     {
         return [
             ScoutSearchFilter::make(Dossier::class),
-            AllowedFilter::exact('status'),
             AllowedFilter::partial('client', 'client.name'),
             AllowedFilter::exact('responsible', 'responsible_user_id'),
             AllowedFilter::callback('queue', function (Builder $query, mixed $value): void {
@@ -218,6 +208,18 @@ final class FetchDossierIndexQuery extends PaginatedIndexQuery
     /** @param Builder<Dossier> $query */
     private function applyWorkflowQueue(Builder $query, string $queue): void
     {
+        if ($queue === 'open') {
+            $query->getQuery()->whereNotIn('status', DossierStatus::lockedValues());
+
+            return;
+        }
+
+        if ($queue === 'completed') {
+            $query->where('status', DossierStatus::Completed);
+
+            return;
+        }
+
         if ($queue === 'needs_review') {
             $query->whereHas('documentRequests', fn (\Illuminate\Contracts\Database\Query\Builder $documentRequestQuery) => $documentRequestQuery
                 ->getQuery()

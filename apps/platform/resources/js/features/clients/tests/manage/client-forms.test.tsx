@@ -107,7 +107,12 @@ describe('EditClientForm', () => {
     it('targets the specific client and spoofs PATCH', () => {
         render(
             <EditClientForm
-                client={{ id: 42, name: 'Ada', email: 'ada@example.com' }}
+                client={{
+                    id: 42,
+                    name: 'Ada',
+                    email: 'ada@example.com',
+                    locale: 'nl',
+                }}
             />,
         );
 
@@ -123,7 +128,12 @@ describe('EditClientForm', () => {
     it('opens with the client already filled in', () => {
         render(
             <EditClientForm
-                client={{ id: 42, name: 'Ada', email: 'ada@example.com' }}
+                client={{
+                    id: 42,
+                    name: 'Ada',
+                    email: 'ada@example.com',
+                    locale: 'nl',
+                }}
             />,
         );
 
@@ -132,6 +142,9 @@ describe('EditClientForm', () => {
         expect(screen.getByLabelText('Name')).toHaveValue('Ada');
         expect(screen.getByLabelText('Email address')).toHaveValue(
             'ada@example.com',
+        );
+        expect(document.querySelector('select[name="locale"]')).toHaveValue(
+            'nl',
         );
     });
 });

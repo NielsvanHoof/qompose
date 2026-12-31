@@ -247,6 +247,58 @@ jobs:
       - name: Enforce the PHP coverage threshold
         run: php scripts/coverage-gate.php --min=87 --expect=4 coverage-shards/*.cov
 
+  # Smoke suite in real Chromium. tests/Browser is not a phpunit.xml suite, so
+  # the shards above do not run it.
+  browser:
+    name: Browser smoke tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: ./.github/actions/setup-platform-php
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1.18.0
+        with:
+          working-directory: apps/platform
+          node-version: ${{ env.NODE_VERSION }}
+          cache: true
+          run-install: |
+            - args: ['--frozen-lockfile']
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Download frontend build
+        uses: actions/download-artifact@v8
+        with:
+          name: platform-frontend-build
+          path: apps/platform/public/build
+
+      - name: Prepare the application
+        run: |
+          cp .env.ci .env
+          php artisan key:generate --no-interaction
+
+      - name: Run browser tests
+        run: php vendor/bin/pest tests/Browser --ci
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-screenshots
+          path: apps/platform/tests/Browser/Screenshots
+          retention-days: 7
+          if-no-files-found: ignore
+
   postgres-migrations:
     name: PostgreSQL migrations
     runs-on: ubuntu-latest

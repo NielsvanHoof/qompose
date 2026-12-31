@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ClientPortal\Notifications\Outreach;
 
 use App\Accounts\Support\Localization\DisplayTimezones;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Models\Dossier;
 use Carbon\CarbonInterface;
@@ -24,7 +25,7 @@ final class ClientPortalInviteNotification extends Notification implements Shoul
         public Dossier $dossier,
         public string $portalUrl,
         public CarbonInterface $expiresAt,
-        public string $firmName,
+        public ClientMail $mail,
     ) {
         $this->afterCommit();
     }
@@ -59,16 +60,16 @@ final class ClientPortalInviteNotification extends Notification implements Shoul
 
         throw_unless($client instanceof Client, RuntimeException::class, 'Dossier client is missing.');
 
-        return (new MailMessage)
+        return $this->mail->message()
             ->subject(__(':firm: documents requested for :title', [
-                'firm' => $this->firmName,
+                'firm' => $this->mail->firmName,
                 'title' => $this->dossier->title,
             ]))
             ->greeting(__('Hello :name,', [
                 'name' => $client->name,
             ]))
             ->line(__(':firm has asked you to upload documents for “:title”.', [
-                'firm' => $this->firmName,
+                'firm' => $this->mail->firmName,
                 'title' => $this->dossier->title,
             ]))
             ->line(__('Open the secure portal with the button below. No account or password is required.'))
@@ -76,7 +77,7 @@ final class ClientPortalInviteNotification extends Notification implements Shoul
             ->line(__('This link expires on :expires.', [
                 'expires' => $this->expiresAt
                     ->timezone(DisplayTimezones::default())
-                    ->format('j F Y, H:i (T)'),
+                    ->translatedFormat('j F Y, H:i (T)'),
             ]))
             ->line(__('If you did not expect this email, you can ignore it.'))
             ->tag('client_portal_invite')

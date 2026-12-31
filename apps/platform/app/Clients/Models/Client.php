@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Clients\Models;
 
+use App\Accounts\Enums\Locale;
 use App\Audit\Concerns\LogsTenantAuditableActivity;
 use App\Audit\Models\Activity;
 use App\Dossiers\Models\Dossier;
@@ -28,6 +29,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $tenant_id
  * @property string $name
  * @property string $email
+ * @property Locale|null $locale
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
@@ -46,6 +48,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @method static Builder<static>|Client whereDeletedAt($value)
  * @method static Builder<static>|Client whereEmail($value)
  * @method static Builder<static>|Client whereId($value)
+ * @method static Builder<static>|Client whereLocale($value)
  * @method static Builder<static>|Client whereName($value)
  * @method static Builder<static>|Client whereTenantId($value)
  * @method static Builder<static>|Client whereUpdatedAt($value)
@@ -67,6 +70,7 @@ final class Client extends TenantOwnedModel
         'tenant_id',
         'name',
         'email',
+        'locale',
     ];
 
     /**
@@ -95,6 +99,14 @@ final class Client extends TenantOwnedModel
     }
 
     /**
+     * The language to write to this client in, or the sender's when none is set.
+     */
+    public function mailLocale(string $senderLocale): string
+    {
+        return $this->locale->value ?? $senderLocale;
+    }
+
+    /**
      * @return HasMany<Dossier, $this>
      */
     public function dossiers(): HasMany
@@ -111,5 +123,16 @@ final class Client extends TenantOwnedModel
     protected static function cacheInvalidatingAttributes(): array
     {
         return [];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    #[Override]
+    protected function casts(): array
+    {
+        return [
+            'locale' => Locale::class,
+        ];
     }
 }

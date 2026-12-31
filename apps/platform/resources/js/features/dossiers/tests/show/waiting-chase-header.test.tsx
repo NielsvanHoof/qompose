@@ -131,13 +131,13 @@ describe('WaitingChaseHeader', () => {
         expect(onSelectAccess).toHaveBeenCalledOnce();
     });
 
-    it('offers an invite instead when no link was ever created', () => {
-        useDossierCapabilities.mockReturnValue({ canSendReminder: false });
+    it('offers nothing to chase with while the dossier is unsent', () => {
+        renderHeader({ status: 'draft' });
 
-        renderHeader({ access_grants: [] });
-
+        expect(screen.queryByTestId('reminder-dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: /Invite client/ }),
-        ).toBeInTheDocument();
+            screen.queryByText('No portal link has been sent yet.'),
+        ).not.toBeInTheDocument();
     });
 });

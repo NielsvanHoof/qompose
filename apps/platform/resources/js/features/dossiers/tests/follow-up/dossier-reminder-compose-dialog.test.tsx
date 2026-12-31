@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { Button } from '@/components/ui/button';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 const draftPost = vi.fn();
@@ -111,5 +112,25 @@ describe('DossierReminderComposeDialog — AI draft', () => {
         expect(
             screen.getByRole('button', { name: 'Generate draft' }),
         ).toBeEnabled();
+    });
+});
+
+describe('DossierReminderComposeDialog — custom trigger', () => {
+    it('opens from the given button and names the client', async () => {
+        const user = userEvent.setup();
+
+        render(
+            <DossierReminderComposeDialog
+                dossierId={7}
+                clientName="Jane"
+                trigger={<Button>Remind</Button>}
+            />,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Remind' }));
+
+        expect(
+            screen.getByRole('dialog', { name: 'Remind Jane' }),
+        ).toBeInTheDocument();
     });
 });

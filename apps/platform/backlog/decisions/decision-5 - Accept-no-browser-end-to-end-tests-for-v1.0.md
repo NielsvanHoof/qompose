@@ -2,7 +2,7 @@
 id: decision-5
 title: Accept no browser end-to-end tests for v1.0
 date: '2026-08-11 10:05'
-status: accepted
+status: superseded
 ---
 ## Context
 

@@ -14,9 +14,12 @@ import {
 } from '@/features/dossiers/show/dossier-panel';
 import WaitingItemsSummary from '@/features/dossiers/show/waiting-items-summary';
 import type { Dossier, DossierExport } from '@/features/dossiers/types';
-import ShareDossierWithClientButton from '@/features/dossiers/show/share-dossier-with-client-button';
 import ClientAccessCard from '@/features/portal/client-access-card';
 import PortalLinkBanner from '@/features/portal/portal-link-banner';
+import SendToClientDialog, {
+    type Delivery,
+} from '@/features/portal/send-to-client-dialog';
+import { dossierNextStep } from '@/features/dossiers/stage/dossier-next-step';
 import { useTranslation } from '@/hooks/use-translation';
 
 /**
@@ -34,11 +37,13 @@ export default function DossierPanels({
     dossier,
     panel,
     onSelectPanel,
+    onDelivered,
     accessGrantPortalUrl,
     hasFormItems,
 }: {
     dossier: Dossier;
     panel: DossierPanel;
+    onDelivered: (delivery: Delivery) => void;
     onSelectPanel: (panel: DossierPanel) => void;
     accessGrantToken: string | null;
     accessGrantPortalUrl: string | null;
@@ -148,25 +153,13 @@ export default function DossierPanels({
                     >
                         <PanelBody
                             lead={t(
-                                'Email a magic link so :name can upload documents without an account.',
+                                'The links :name can use to open this dossier, without an account.',
                                 { name: dossier.client.name },
                             )}
                         >
                             {accessGrantPortalUrl ? (
                                 <PortalLinkBanner
                                     portalUrl={accessGrantPortalUrl}
-                                />
-                            ) : null}
-
-                            {canCreateInvite ? (
-                                <ShareDossierWithClientButton
-                                    dossierId={dossier.id}
-                                    isDraft={dossier.status === 'draft'}
-                                    hasClientLink={dossier.access_grants.some(
-                                        (grant) =>
-                                            grant.is_client_level &&
-                                            grant.is_valid,
-                                    )}
                                 />
                             ) : null}
 
@@ -179,11 +172,23 @@ export default function DossierPanels({
                             ) : null}
 
                             <ClientAccessCard
-                                dossierId={dossier.id}
-                                clientEmail={dossier.client.email}
                                 accessGrants={dossier.access_grants}
-                                canCreate={canCreateInvite}
                             />
+
+                            {/* When sending is the next step, the card above has the button. */}
+                            {canCreateInvite &&
+                            dossierNextStep(dossier) !== 'send' ? (
+                                <SendToClientDialog
+                                    dossierId={dossier.id}
+                                    client={dossier.client}
+                                    reminderIntervalDays={
+                                        dossier.reminder_interval_days
+                                    }
+                                    canShareSilently={false}
+                                    isResend={dossier.status !== 'draft'}
+                                    onDelivered={onDelivered}
+                                />
+                            ) : null}
                         </PanelBody>
                     </TabsContent>
 

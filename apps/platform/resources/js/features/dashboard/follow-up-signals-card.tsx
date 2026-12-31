@@ -1,38 +1,133 @@
-import { Link } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
-import { KeyRound, MailQuestion, MessageSquareOff } from 'lucide-react';
+import { useState } from 'react';
 import EmptyState from '@/components/primitives/empty-state';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+    DashboardDossierRow,
+    DashboardList,
+} from '@/features/dashboard/dashboard-dossier-list';
 import type {
     DashboardFollowUpItem,
     DashboardFollowUpSignals,
 } from '@/features/dashboard/types';
-import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
+import DossierReminderComposeDialog from '@/features/dossiers/follow-up/dossier-reminder-compose-dialog';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { show as showDossier } from '@/routes/workspaces/dossiers';
 
-type SignalGroup = {
-    key: string;
-    label: string;
-    icon: LucideIcon;
-    tone: string;
-    items: readonly DashboardFollowUpItem[];
-    caption: (days: number | null) => string;
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+const VISIBLE_ROWS = 5;
+
+type FollowUpRow = {
+    item: DashboardFollowUpItem;
+    reasons: string[];
 };
 
+function expiringReason(days: number | null, t: Translate): string {
+    if (days === null) {
+        return t('Link expires soon');
+    }
+
+    if (days <= 0) {
+        return t('Link expires today');
+    }
+
+    return days === 1
+        ? t('Link expires tomorrow')
+        : t('Link expires in :count days', { count: days });
+}
+
+function neverOpenedReason(days: number | null, t: Translate): string {
+    return days === null
+        ? t('Invitation not opened')
+        : t('Invited :count days ago, not opened', { count: days });
+}
+
+function goneQuietReason(days: number | null, t: Translate): string {
+    return days === null
+        ? t('No recent activity')
+        : t('Last opened :count days ago', { count: days });
+}
+
 /**
- * Where the client side of the workflow has stalled.
- *
- * The counters elsewhere say how much work is outstanding; this says which of
- * it is waiting on someone who has gone silent, which is the part a person can
- * actually do something about today.
+ * One row per dossier, expiring links first because they have a deadline. A
+ * dossier flagged for two reasons keeps both on its single row.
+ */
+function followUpRows(
+    signals: DashboardFollowUpSignals,
+    t: Translate,
+): FollowUpRow[] {
+    const rows = new Map<number, FollowUpRow>();
+
+    const add = (
+        items: readonly DashboardFollowUpItem[],
+        reason: (days: number | null, t: Translate) => string,
+    ) => {
+        for (const item of items) {
+            const row = rows.get(item.id) ?? { item, reasons: [] };
+            const text = reason(item.days, t);
+
+            if (!row.reasons.includes(text)) {
+                row.reasons.push(text);
+            }
+
+            rows.set(item.id, row);
+        }
+    };
+
+    add(signals.expiring_links, expiringReason);
+    add(signals.never_opened, neverOpenedReason);
+    add(signals.gone_quiet, goneQuietReason);
+
+    return [...rows.values()];
+}
+
+/** What can still be done about a row today: remind, or nothing more. */
+function FollowUpAction({
+    item,
+    isSent,
+    onSent,
+}: {
+    item: DashboardFollowUpItem;
+    isSent: boolean;
+    onSent: () => void;
+}) {
+    const { t } = useTranslation();
+
+    return (
+        <div className="flex shrink-0 justify-end pr-(--card-spacing) sm:w-36">
+            {isSent || item.contacted_today ? (
+                <span className="text-muted-foreground text-xs">
+                    {t('Contacted today')}
+                </span>
+            ) : item.can_remind ? (
+                <DossierReminderComposeDialog
+                    dossierId={item.id}
+                    clientName={item.client_name}
+                    options={{
+                        only: ['follow_up_signals'],
+                        preserveScroll: true,
+                    }}
+                    onSent={onSent}
+                    trigger={
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={t('Remind :client', {
+                                client: item.client_name,
+                            })}
+                        >
+                            {t('Remind')}
+                        </Button>
+                    }
+                />
+            ) : null}
+        </div>
+    );
+}
+
+/**
+ * Clients who have gone silent, or are about to be locked out.
  */
 export default function FollowUpSignalsCard({
     signals,
@@ -40,119 +135,76 @@ export default function FollowUpSignalsCard({
     signals: DashboardFollowUpSignals;
 }) {
     const { t } = useTranslation();
-    const currentWorkspace = useCurrentWorkspace();
+    const [isExpanded, setIsExpanded] = useState(false);
+    // The mail is queued, so the server may not report it as sent yet.
+    const [sentIds, setSentIds] = useState<readonly number[]>([]);
 
-    const groups: SignalGroup[] = [
-        {
-            key: 'never_opened',
-            label: t('Invited but never opened'),
-            icon: MailQuestion,
-            tone: 'text-warning-foreground bg-warning-muted',
-            items: signals.never_opened,
-            caption: (days) =>
-                days === null
-                    ? t('Invitation sent')
-                    : t('Invited :count days ago', { count: days }),
-        },
-        {
-            key: 'gone_quiet',
-            label: t('No client activity'),
-            icon: MessageSquareOff,
-            tone: 'text-muted-foreground bg-muted',
-            items: signals.gone_quiet,
-            caption: (days) =>
-                days === null
-                    ? t('No recent activity')
-                    : t('Last opened :count days ago', { count: days }),
-        },
-        {
-            key: 'expiring_links',
-            label: t('Portal links expiring soon'),
-            icon: KeyRound,
-            tone: 'text-primary bg-primary/10',
-            items: signals.expiring_links,
-            caption: (days) => {
-                if (days === null) {
-                    return t('Expiring soon');
-                }
-
-                if (days <= 0) {
-                    return t('Expires today');
-                }
-
-                return days === 1
-                    ? t('Expires tomorrow')
-                    : t('Expires in :count days', { count: days });
-            },
-        },
-    ];
-
-    const activeGroups = groups.filter((group) => group.items.length > 0);
+    const rows = followUpRows(signals, t);
+    const visibleRows = isExpanded ? rows : rows.slice(0, VISIBLE_ROWS);
+    const hasActions = rows.some(
+        ({ item }) =>
+            item.can_remind ||
+            item.contacted_today ||
+            sentIds.includes(item.id),
+    );
+    const hiddenCount = rows.length - visibleRows.length;
 
     return (
-        <Card>
+        <Card className={cn('rounded-xl shadow-xs', rows.length > 0 && 'pb-0')}>
             <CardHeader>
                 <CardTitle>{t('Client follow-up')}</CardTitle>
-                <CardDescription>
-                    {t('Clients who need a nudge before work can continue.')}
-                </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-                {activeGroups.length === 0 ? (
-                    <EmptyState
-                        variant="compact"
-                        title={t('No follow-up needed')}
-                        description={t(
-                            'Every client with outstanding work has been in touch recently.',
-                        )}
-                    />
-                ) : (
-                    activeGroups.map((group) => (
-                        <div key={group.key} className="space-y-1.5">
-                            <p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
-                                <span
-                                    className={cn(
-                                        'flex size-6 shrink-0 items-center justify-center rounded-md',
-                                        group.tone,
-                                    )}
-                                >
-                                    <group.icon
-                                        className="size-3.5"
-                                        aria-hidden
-                                    />
-                                </span>
-                                {group.label}
-                            </p>
 
-                            <ul className="space-y-1.5">
-                                {group.items.map((item) => (
-                                    <li key={`${group.key}-${item.id}`}>
-                                        <Link
-                                            href={showDossier({
-                                                tenant: currentWorkspace,
-                                                dossier: item.id,
-                                            })}
-                                            className="hover:bg-muted/50 focus-visible:ring-ring flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                                        >
-                                            <span className="min-w-0">
-                                                <span className="block truncate text-sm font-medium">
-                                                    {item.title}
-                                                </span>
-                                                <span className="text-muted-foreground block truncate text-xs">
-                                                    {item.client_name}
-                                                </span>
-                                            </span>
-                                            <span className="font-data text-muted-foreground text-xs whitespace-nowrap tabular-nums">
-                                                {group.caption(item.days)}
-                                            </span>
-                                        </Link>
-                                    </li>
+            {rows.length === 0 ? (
+                <CardContent>
+                    <EmptyState title={t('No follow-up needed')} />
+                </CardContent>
+            ) : (
+                <div>
+                    <DashboardList>
+                        {visibleRows.map(({ item, reasons }) => (
+                            <DashboardDossierRow
+                                key={item.id}
+                                dossierId={item.id}
+                                title={item.title}
+                                clientName={item.client_name}
+                                showInitials
+                                action={
+                                    hasActions ? (
+                                        <FollowUpAction
+                                            item={item}
+                                            isSent={sentIds.includes(item.id)}
+                                            onSent={() =>
+                                                setSentIds((ids) => [
+                                                    ...ids,
+                                                    item.id,
+                                                ])
+                                            }
+                                        />
+                                    ) : undefined
+                                }
+                            >
+                                {reasons.map((reason) => (
+                                    <span key={reason} className="block">
+                                        {reason}
+                                    </span>
                                 ))}
-                            </ul>
+                            </DashboardDossierRow>
+                        ))}
+                    </DashboardList>
+                    {hiddenCount > 0 && (
+                        <div className="border-ledger-rule border-t p-2">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setIsExpanded(true)}
+                            >
+                                {t('Show :count more', { count: hiddenCount })}
+                            </Button>
                         </div>
-                    ))
-                )}
-            </CardContent>
+                    )}
+                </div>
+            )}
         </Card>
     );
 }

@@ -7,6 +7,7 @@ use App\ClientPortal\Events\Outreach\ClientQuestionnaireCompleted;
 use App\ClientPortal\Notifications\Outreach\ClientChangesRequestedNotification;
 use App\ClientPortal\Notifications\Outreach\ClientQuestionnaireCompletedNotification;
 use App\ClientPortal\Notifications\Session\ClientPortalNewDeviceNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\DocumentProcessing\Jobs\Ocr\ProcessUploadedDocumentJob;
 use App\Dossiers\Jobs\Exports\GenerateDossierExportJob;
 use App\Pipelines\Events\PipelineUpdated;
@@ -57,7 +58,10 @@ test('notifications expose telescope tags for their subjects', function (): void
         clientName: 'Jane',
         dossierTitle: 'Payroll',
         documentRequestTitle: 'ID',
-        firmName: 'Acme',
+        mail: new ClientMail('Acme'),
+        grantId: 1,
+        portalUrl: 'https://example.test/portal/token',
+        expiresAt: Date::now()->addWeek(),
     )->tags())->toContain('document_request:4', 'dossier:9')
         ->and(new WorkspaceMemberInviteNotification(
             invitationId: 5,

@@ -16,7 +16,7 @@ export type IndexDataCardBulkContext<T> = {
 
 type IndexDataCardProps<T> = {
     title: ReactNode;
-    description: ReactNode;
+    description?: ReactNode;
     columns: DataTableColumn<T>[];
     rows: T[];
     rowKey: (row: T) => string | number;
@@ -56,7 +56,9 @@ export default function IndexDataCard<T>({
         <Card>
             <CardHeader>
                 <CardTitle>{title}</CardTitle>
-                <CardDescription>{description}</CardDescription>
+                {description ? (
+                    <CardDescription>{description}</CardDescription>
+                ) : null}
             </CardHeader>
             <CardContent>
                 <DataTable

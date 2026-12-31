@@ -159,6 +159,7 @@ test('reviewing a multi-file request stamps every uploaded file', function (): v
             'documentRequest' => $documentRequest,
         ]), [
             'decision' => DocumentRequestStatus::Accepted->value,
+            'submission_version' => $documentRequest->fresh()->submissionVersion(),
         ])
         ->assertRedirect();
 

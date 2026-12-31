@@ -21,7 +21,7 @@ use Laravel\Ai\Promptable;
  */
 #[MaxTokens(2048)]
 #[Temperature(0)]
-final readonly class DocumentOverviewAgent implements Agent, HasStructuredOutput
+final class DocumentOverviewAgent implements Agent, HasStructuredOutput
 {
     use Promptable;
     use ResolvesConfiguredModel;

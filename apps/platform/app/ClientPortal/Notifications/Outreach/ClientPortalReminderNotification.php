@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ClientPortal\Notifications\Outreach;
 
 use App\Accounts\Support\Localization\DisplayTimezones;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DossierReminderSource;
 use App\Dossiers\Models\Dossier;
@@ -25,7 +26,7 @@ final class ClientPortalReminderNotification extends Notification implements Sho
         public Dossier $dossier,
         public string $portalUrl,
         public CarbonInterface $expiresAt,
-        public string $firmName,
+        public ClientMail $mail,
         public DossierReminderSource $source,
         public ?string $customMessage = null,
     ) {
@@ -61,9 +62,9 @@ final class ClientPortalReminderNotification extends Notification implements Sho
 
         throw_unless($client instanceof Client, RuntimeException::class, 'Dossier client is missing.');
 
-        $message = (new MailMessage)
+        $message = $this->mail->message()
             ->subject(__(':firm: reminder for :title', [
-                'firm' => $this->firmName,
+                'firm' => $this->mail->firmName,
                 'title' => $this->dossier->title,
             ]))
             ->greeting(__('Hello :name,', ['name' => $client->name]));
@@ -72,13 +73,13 @@ final class ClientPortalReminderNotification extends Notification implements Sho
             $message->line($this->customMessage);
         } else {
             $message->line(__(':firm is still waiting for information for “:title”.', [
-                'firm' => $this->firmName,
+                'firm' => $this->mail->firmName,
                 'title' => $this->dossier->title,
             ]));
 
             if ($this->dossier->due_date !== null) {
                 $message->line(__('Please complete the remaining items by :date.', [
-                    'date' => $this->dossier->due_date->format('j F Y'),
+                    'date' => $this->dossier->due_date->translatedFormat('j F Y'),
                 ]));
             }
         }
@@ -90,7 +91,7 @@ final class ClientPortalReminderNotification extends Notification implements Sho
             ->line(__('This new secure link expires on :expires.', [
                 'expires' => $this->expiresAt
                     ->timezone(DisplayTimezones::default())
-                    ->format('j F Y, H:i (T)'),
+                    ->translatedFormat('j F Y, H:i (T)'),
             ]))
             ->line(__('If you have already provided everything, no further action is needed.'))
             ->tag('client_portal_reminder')

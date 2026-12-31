@@ -1,7 +1,7 @@
 import { Head, setLayoutProps } from '@inertiajs/react';
 import Heading from '@/components/primitives/heading';
 import EditClientForm from '@/features/clients/manage/edit-client-form';
-import type { ClientDetails } from '@/features/clients/types';
+import type { EditableClient } from '@/features/clients/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import {
@@ -10,11 +10,7 @@ import {
     show as showClient,
 } from '@/routes/workspaces/clients';
 
-export default function EditClient({
-    client,
-}: {
-    client: Pick<ClientDetails, 'id' | 'name' | 'email'>;
-}) {
+export default function EditClient({ client }: { client: EditableClient }) {
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
 

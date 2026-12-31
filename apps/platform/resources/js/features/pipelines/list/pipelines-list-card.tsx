@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Activity, ArrowRight } from 'lucide-react';
 import type { DataTableColumn } from '@/components/data/data-table';
 import IndexDataCard from '@/components/data/index-data-card';
+import IndexEmptyState from '@/components/data/index-query/index-empty-state';
 import EmptyState from '@/components/primitives/empty-state';
 import {
     pipelineStepLabel,
@@ -117,13 +118,16 @@ export default function PipelinesListCard({
             rows={pipelines.data}
             rowKey={(pipeline) => pipeline.id}
             emptyState={
-                <EmptyState
-                    icon={Activity}
-                    title={t('No background jobs found.')}
-                    description={t(
-                        'No processing jobs yet. Document scans and exports will show here when they run.',
-                    )}
-                />
+                <IndexEmptyState>
+                    <EmptyState
+                        variant="panel"
+                        icon={Activity}
+                        title={t('No background jobs yet')}
+                        description={t(
+                            'Document scans and exports show here while they run.',
+                        )}
+                    />
+                </IndexEmptyState>
             }
         />
     );

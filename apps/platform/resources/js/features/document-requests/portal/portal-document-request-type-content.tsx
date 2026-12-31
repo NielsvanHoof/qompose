@@ -23,6 +23,8 @@ export type PortalDocumentRequestTypeProps = {
     dossierId: number;
     documentRequest: PortalDocumentRequest;
     canRespond: boolean;
+    /** Runs once the server has stored the answer or files. */
+    onSaved?: () => void;
 };
 
 /**
@@ -32,11 +34,15 @@ export function PortalFileRequestContent({
     dossierId,
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
-    const { t } = useTranslation();
     const allowMultiple =
         documentRequest.configuration?.allow_multiple ?? false;
-    const canRemove = canRespond && allowMultiple;
+    // Reviewed files are part of the record; only unreviewed ones can go.
+    const canRemove =
+        documentRequest.can_respond &&
+        documentRequest.status === 'submitted' &&
+        allowMultiple;
 
     return (
         <div className="space-y-3">
@@ -50,17 +56,13 @@ export function PortalFileRequestContent({
                             canRemove={canRemove}
                         />
                     ))}
-                    {!canRespond ? (
-                        <p className="text-muted-foreground text-xs">
-                            {t('File received.')}
-                        </p>
-                    ) : null}
                 </div>
             ) : null}
             {canRespond ? (
                 <PortalDocumentUpload
                     dossierId={dossierId}
                     documentRequest={documentRequest}
+                    onSaved={onSaved}
                 />
             ) : null}
         </div>
@@ -106,7 +108,7 @@ function PortalUploadedFile({
                 */}
                 <a
                     className={cn(
-                        buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
+                        buttonVariants({ variant: 'ghost', size: 'icon-lg' }),
                     )}
                     href={ClientPortalUploadController.download.url({
                         documentRequest: documentRequest.id,
@@ -131,7 +133,7 @@ function PortalUploadedFile({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="icon-xs"
+                                size="icon-lg"
                                 aria-label={t('Remove :filename', {
                                     filename: uploaded.original_filename,
                                 })}
@@ -153,9 +155,15 @@ function PortalUploadedFile({
 export function PortalTextRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
-        return <PortalTextDocumentAnswer documentRequest={documentRequest} />;
+        return (
+            <PortalTextDocumentAnswer
+                documentRequest={documentRequest}
+                onSaved={onSaved}
+            />
+        );
     }
 
     return <PortalSubmittedAnswerPreview documentRequest={documentRequest} />;
@@ -164,10 +172,14 @@ export function PortalTextRequestContent({
 export function PortalBooleanRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
         return (
-            <PortalBooleanDocumentAnswer documentRequest={documentRequest} />
+            <PortalBooleanDocumentAnswer
+                documentRequest={documentRequest}
+                onSaved={onSaved}
+            />
         );
     }
 
@@ -177,9 +189,15 @@ export function PortalBooleanRequestContent({
 export function PortalChoiceRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
-        return <PortalChoiceDocumentAnswer documentRequest={documentRequest} />;
+        return (
+            <PortalChoiceDocumentAnswer
+                documentRequest={documentRequest}
+                onSaved={onSaved}
+            />
+        );
     }
 
     return <PortalSubmittedAnswerPreview documentRequest={documentRequest} />;
@@ -188,11 +206,13 @@ export function PortalChoiceRequestContent({
 export function PortalMultiSelectRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
         return (
             <PortalMultiSelectDocumentAnswer
                 documentRequest={documentRequest}
+                onSaved={onSaved}
             />
         );
     }

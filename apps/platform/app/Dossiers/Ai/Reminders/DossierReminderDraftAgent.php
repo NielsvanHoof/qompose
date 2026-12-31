@@ -8,13 +8,13 @@ use App\Shared\Concerns\ResolvesConfiguredModel;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Promptable;
 
-final readonly class DossierReminderDraftAgent implements Agent
+final class DossierReminderDraftAgent implements Agent
 {
     use Promptable;
     use ResolvesConfiguredModel;
 
     public function __construct(
-        private string $languageLabel,
+        private readonly string $languageLabel,
     ) {}
 
     public function instructions(): string

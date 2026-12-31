@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\ClientPortal\Http\Controllers\Submissions;
 
+use App\ClientPortal\Actions\Outreach\ResumeDossierRemindersAction;
 use App\ClientPortal\Actions\Submissions\SubmitPortalUploadAction;
 use App\ClientPortal\Http\Middleware\ResolveClientPortalGrant;
 use App\ClientPortal\Http\Requests\Submissions\StorePortalUploadedDocumentRequest;
@@ -25,6 +26,8 @@ use App\Shared\Http\Toast;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+use function count;
 
 final class ClientPortalUploadController extends Controller
 {
@@ -68,7 +71,9 @@ final class ClientPortalUploadController extends Controller
             );
         }
 
-        Toast::success(__('Document uploaded. Thank you.'));
+        Toast::success(count($uploads) === 1
+            ? __('Document uploaded. Thank you.')
+            : __('Documents uploaded. Thank you.'));
 
         return to_route('portal.dossiers.show', ['dossier' => $dossier->getKey()]);
     }
@@ -82,6 +87,7 @@ final class ClientPortalUploadController extends Controller
         int $uploadedDocument,
         DeleteUploadedDocumentAction $deleteUploadedDocument,
         DocumentRequestTransitions $documentRequestTransitions,
+        ResumeDossierRemindersAction $resumeDossierReminders,
     ): RedirectResponse {
         [$dossier, $documentRequestModel, $uploadedDocumentModel] = $this->uploadedDocumentOnGrantedDossier(
             $request,
@@ -101,6 +107,7 @@ final class ClientPortalUploadController extends Controller
         );
 
         $deleteUploadedDocument->handle($uploadedDocumentModel);
+        $resumeDossierReminders->handle($dossier);
 
         Toast::success(__('Document removed.'));
 

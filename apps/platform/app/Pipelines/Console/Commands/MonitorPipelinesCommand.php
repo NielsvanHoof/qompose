@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Log;
 use function Laravel\Prompts\info;
 use function sprintf;
 
-#[Signature('pipelines:monitor {--stuck-after=30 : Minutes without activity before a running pipeline is marked stuck} {--repeat-after=2 : Failed attempts considered repeatedly failing}')]
+#[Signature('pipelines:monitor {--stuck-after=30 : Minutes without activity before a queued or running pipeline is marked stuck} {--repeat-after=2 : Failed attempts considered repeatedly failing}')]
 #[Description('Report and mark inactive application pipelines')]
 final class MonitorPipelinesCommand extends Command
 {
@@ -70,7 +70,9 @@ final class MonitorPipelinesCommand extends Command
                     foreach ($pipelines as $pipeline) {
                         $scoped = Pipeline::query()->find($pipeline->getKey());
 
-                        if (! $scoped instanceof Pipeline) {
+                        // Re-read, because a worker may have picked the run up
+                        // or finished it since the sweep selected it.
+                        if (! $scoped instanceof Pipeline || $scoped->status !== $pipeline->status) {
                             continue;
                         }
 
@@ -78,7 +80,9 @@ final class MonitorPipelinesCommand extends Command
                             $scoped,
                             $scoped->current_stage,
                             errorCode: 'pipeline_inactive',
-                            errorMessage: 'No activity was recorded within the monitoring window.',
+                            errorMessage: $scoped->status === PipelineStatus::Pending
+                                ? 'The run was queued but never started within the monitoring window.'
+                                : 'No activity was recorded within the monitoring window.',
                         );
                         $markedStuck++;
                     }
@@ -112,7 +116,11 @@ final class MonitorPipelinesCommand extends Command
     }
 
     /**
-     * Running pipelines past the inactivity cutoff, keyed by tenant.
+     * Open pipelines past the inactivity cutoff, keyed by tenant.
+     *
+     * Pending counts too: a run whose job was lost never starts, and nothing
+     * else would notice it. A job that was only waiting in a long queue is not
+     * harmed, because starting a step moves a stuck run back to running.
      *
      * groupBy() returns an Eloquent collection of Eloquent collections, which
      * has no writable type: Eloquent\Collection's template is bound to Model, so
@@ -127,14 +135,32 @@ final class MonitorPipelinesCommand extends Command
     {
         $stuckQuery = Pipeline::queryWithoutTenantScope();
         $stuckQuery->getQuery()
-            ->where('status', PipelineStatus::Running->value)
             ->where(function (Builder $query) use ($cutoff): void {
                 $query
-                    ->where('last_activity_at', '<=', $cutoff)
+                    ->where(function (Builder $query) use ($cutoff): void {
+                        $query
+                            ->where('status', PipelineStatus::Running->value)
+                            ->where(function (Builder $query) use ($cutoff): void {
+                                $query
+                                    ->where('last_activity_at', '<=', $cutoff)
+                                    ->orWhere(function (Builder $query) use ($cutoff): void {
+                                        $query
+                                            ->whereNull('last_activity_at')
+                                            ->where('started_at', '<=', $cutoff);
+                                    });
+                            });
+                    })
+                    // A retry goes back to pending and stamps last_activity_at;
+                    // a first attempt only has created_at.
                     ->orWhere(function (Builder $query) use ($cutoff): void {
                         $query
-                            ->whereNull('last_activity_at')
-                            ->where('started_at', '<=', $cutoff);
+                            ->where('status', PipelineStatus::Pending->value)
+                            ->where('created_at', '<=', $cutoff)
+                            ->where(function (Builder $query) use ($cutoff): void {
+                                $query
+                                    ->whereNull('last_activity_at')
+                                    ->orWhere('last_activity_at', '<=', $cutoff);
+                            });
                     });
             });
 

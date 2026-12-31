@@ -60,7 +60,7 @@ pest()->extend(TestCase::class)
         // the collection driver, but toSearchableEmbedding() still runs.
         Embeddings::fake();
     })
-    ->in('Feature');
+    ->in('Feature', 'Browser');
 
 // Model unit tests need the Laravel app for Eloquent, but not the database.
 // The rest of Unit/ stays pure PHP (file inspection, mappers, config checks) — Unit tests

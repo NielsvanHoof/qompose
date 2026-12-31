@@ -11,9 +11,11 @@ import { inlineActionOptions } from '@/lib/inline-action-options';
 export default function PortalDocumentUpload({
     dossierId,
     documentRequest,
+    onSaved,
 }: {
     dossierId: number;
     documentRequest: PortalDocumentRequest;
+    onSaved?: () => void;
 }) {
     const allowMultiple =
         documentRequest.configuration?.allow_multiple ?? false;
@@ -29,6 +31,7 @@ export default function PortalDocumentUpload({
             signUrl={ClientPortalUploadTicketController.store.url()}
             ticketRequestData={{ dossier_id: dossierId }}
             visitOptions={inlineActionOptions}
+            onUploaded={onSaved}
             className="mt-3 space-y-2"
         />
     );

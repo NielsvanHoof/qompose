@@ -1,11 +1,13 @@
 import { Link } from '@inertiajs/react';
+import { Users } from 'lucide-react';
 import type { DataTableColumn } from '@/components/data/data-table';
 import DataTableBulkToolbar from '@/components/data/data-table-bulk-toolbar';
 import IndexDataCard from '@/components/data/index-data-card';
+import IndexEmptyState from '@/components/data/index-query/index-empty-state';
 import EmptyState from '@/components/primitives/empty-state';
 import { LinkButton } from '@/components/ui/button';
 import BulkArchiveClientsButton from '@/features/clients/list/bulk-archive-clients-button';
-import ArchiveClientButton from '@/features/clients/manage/archive-client-button';
+import ClientRowMenu from '@/features/clients/list/client-row-menu';
 import type { ClientSummary } from '@/features/clients/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
@@ -77,11 +79,7 @@ export default function ClientsListCard({
                       header: t('Actions'),
                       className: 'text-right',
                       cell: (client: ClientSummary) => (
-                          <ArchiveClientButton
-                              clientId={client.id}
-                              clientName={client.name}
-                              dossiersCount={client.dossiers_count}
-                          />
+                          <ClientRowMenu client={client} />
                       ),
                   } satisfies DataTableColumn<ClientSummary>,
               ]
@@ -122,17 +120,25 @@ export default function ClientsListCard({
                     : undefined
             }
             emptyState={
-                <EmptyState
-                    title={t('Add your first client to create a dossier.')}
-                    action={
-                        <LinkButton
-                            size="sm"
-                            href={createClient(currentWorkspace).url}
-                        >
-                            {t('New client')}
-                        </LinkButton>
-                    }
-                />
+                <IndexEmptyState>
+                    <EmptyState
+                        variant="panel"
+                        icon={Users}
+                        title={t('No clients yet')}
+                        description={t(
+                            'Add a client, then create a dossier to request their documents.',
+                        )}
+                        action={
+                            canManage ? (
+                                <LinkButton
+                                    href={createClient(currentWorkspace).url}
+                                >
+                                    {t('New client')}
+                                </LinkButton>
+                            ) : null
+                        }
+                    />
+                </IndexEmptyState>
             }
         />
     );

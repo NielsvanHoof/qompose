@@ -168,6 +168,22 @@ final class UploadedDocument extends TenantOwnedModel implements MalwareScannabl
     }
 
     /**
+     * Re-index only when something the index is built from changed.
+     *
+     * Indexing calls the embedding service inline. Without this, approving a
+     * scan or recording a scan verdict fails whenever that service is down.
+     */
+    public function searchIndexShouldBeUpdated(): bool
+    {
+        return $this->wasRecentlyCreated || $this->wasChanged([
+            'original_filename',
+            'extracted_text',
+            'searchable_text',
+            'processing_status',
+        ]);
+    }
+
+    /**
      * @return BelongsTo<DocumentRequest, $this>
      */
     public function documentRequest(): BelongsTo

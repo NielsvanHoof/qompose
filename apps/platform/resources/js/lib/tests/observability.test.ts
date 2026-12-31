@@ -205,6 +205,19 @@ describe('initializeObservability', () => {
         );
     });
 
+    it('keeps transaction events, the only mode where beforeSendTransaction redacts', () => {
+        vi.stubEnv('VITE_SENTRY_DSN', 'https://public@o1.ingest.sentry.io/2');
+        vi.stubEnv('DEV', false);
+
+        initializeObservability();
+
+        // Streamed spans skip beforeSendTransaction without an error, which
+        // would ship live portal tokens in span names.
+        expect(Sentry.init).toHaveBeenCalledWith(
+            expect.objectContaining({ traceLifecycle: 'static' }),
+        );
+    });
+
     it('disables tracing when no sample rate is configured', () => {
         vi.stubEnv('VITE_SENTRY_DSN', 'https://public@o1.ingest.sentry.io/2');
         vi.stubEnv('DEV', false);

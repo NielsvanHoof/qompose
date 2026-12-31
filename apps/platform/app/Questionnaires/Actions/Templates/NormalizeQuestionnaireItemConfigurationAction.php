@@ -28,7 +28,8 @@ final class NormalizeQuestionnaireItemConfigurationAction
         ];
 
         if ($type === QuestionnaireItemType::File) {
-            $normalized['allow_multiple'] = ($configuration['allow_multiple'] ?? false) === true;
+            // Clients photograph documents page by page, so several files is the norm.
+            $normalized['allow_multiple'] = ($configuration['allow_multiple'] ?? true) === true;
         }
 
         if ($type->storesAnswerOptionIds()) {

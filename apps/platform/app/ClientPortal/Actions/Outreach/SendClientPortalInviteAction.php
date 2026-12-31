@@ -6,6 +6,7 @@ namespace App\ClientPortal\Actions\Outreach;
 
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\ClientPortal\Notifications\Outreach\ClientPortalInviteNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Models\Dossier;
 use App\Tenancy\Models\Tenant;
@@ -24,7 +25,7 @@ final class SendClientPortalInviteAction
         ClientAccessGrant $grant,
         string $plainTextToken,
     ): void {
-        $dossier->loadMissing(['client', 'tenant']);
+        $dossier->loadMissing(['client', 'tenant', 'responsibleUser']);
 
         $client = $dossier->client;
 
@@ -44,8 +45,8 @@ final class SendClientPortalInviteAction
                     dossier: $dossier,
                     portalUrl: $portalUrl,
                     expiresAt: $grant->expires_at,
-                    firmName: $firmName,
-                )->locale(app()->getLocale()),
+                    mail: ClientMail::from($firmName, $dossier->responsibleUser ?? $grant->createdBy),
+                )->locale($client->mailLocale(app()->getLocale())),
             );
     }
 }

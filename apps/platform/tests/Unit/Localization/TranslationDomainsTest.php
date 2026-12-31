@@ -117,7 +117,8 @@ test('merged key count matches the expected dictionary size', function (string $
     // + 26 client-level portal keys (landing page, switcher, client link card,
     // share action, standing-link invite mail) + 5 security-check keys (the two
     // scan-state labels, the blocked explanation, and the audit event label).
-    expect(array_sum($counts))->toBe(1528);
+    // Slimming the dashboard and dossier list then removed unused copy.
+    expect(array_sum($counts))->toBe(1549);
 })->with(['en', 'nl']);
 
 test('app lang directories on disk match the registered domain list exactly', function (): void {

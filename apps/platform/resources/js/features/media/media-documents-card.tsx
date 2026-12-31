@@ -1,5 +1,6 @@
-import { FolderOpen } from 'lucide-react';
+import { Files, FolderOpen } from 'lucide-react';
 import UploadedDocumentController from '@/actions/App/Dossiers/Http/Controllers/UploadedDocuments/UploadedDocumentController';
+import IndexEmptyState from '@/components/data/index-query/index-empty-state';
 import EmptyState from '@/components/primitives/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants, LinkButton } from '@/components/ui/button';
@@ -49,11 +50,16 @@ export default function MediaDocumentsCard({
             </CardHeader>
             <CardContent>
                 {rows.length === 0 ? (
-                    <EmptyState
-                        title={t(
-                            'No document requests yet. Add items to a dossier to get started.',
-                        )}
-                    />
+                    <IndexEmptyState>
+                        <EmptyState
+                            variant="panel"
+                            icon={Files}
+                            title={t('No document requests yet')}
+                            description={t(
+                                'Every document you ask clients for appears here, from all dossiers together.',
+                            )}
+                        />
+                    </IndexEmptyState>
                 ) : (
                     <ul className="divide-y rounded-md border">
                         {rows.map((document) => {
@@ -169,7 +175,7 @@ function statusLabel(
         pending: t('Pending'),
         submitted: t('Submitted'),
         accepted: t('Accepted'),
-        rejected: t('Rejected'),
+        rejected: t('Changes requested'),
         changes_requested: t('Changes requested'),
     };
 

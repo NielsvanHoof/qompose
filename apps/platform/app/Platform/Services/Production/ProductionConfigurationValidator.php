@@ -179,6 +179,9 @@ final readonly class ProductionConfigurationValidator
                     $this->hasValidMailFromAddress()
                         ? null
                         : 'mail.from.address',
+                    $this->hasHealthAlertRecipient()
+                        ? null
+                        : 'health.notifications.mail.to',
                     $this->hasTrustedProxies()
                         ? null
                         : 'production.trusted_proxies',
@@ -629,6 +632,23 @@ final readonly class ProductionConfigurationValidator
     private function hasValidMailFromAddress(): bool
     {
         $address = $this->config->get('mail.from.address');
+
+        return is_string($address) &&
+            filter_var($address, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    /**
+     * Laravel's mail channel returns without sending when the recipient is
+     * blank, so alerts that are switched on with nobody to receive them look
+     * exactly like a healthy system. Switching them off outright stays allowed.
+     */
+    private function hasHealthAlertRecipient(): bool
+    {
+        if ($this->config->get('health.notifications.enabled') !== true) {
+            return true;
+        }
+
+        $address = $this->config->get('health.notifications.mail.to');
 
         return is_string($address) &&
             filter_var($address, FILTER_VALIDATE_EMAIL) !== false;

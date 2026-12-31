@@ -8,12 +8,14 @@ use App\Accounts\Models\User;
 use App\Audit\Actions\LogAuditActivityAction;
 use App\Audit\Enums\AuditEvent;
 use App\ClientPortal\Events\Outreach\ClientQuestionnaireCompleted;
+use App\ClientPortal\Notifications\Outreach\ClientQuestionnaireCompletedMailNotification;
 use App\ClientPortal\Notifications\Outreach\ClientQuestionnaireCompletedNotification;
 use App\Clients\Models\Client;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Queries\Lifecycle\DossierHasOutstandingClientItemsQuery;
 use App\Tenancy\Models\Tenant;
 use App\Tenancy\Queries\Members\FetchActiveUsersForTenantQuery;
+use Illuminate\Database\Eloquent\Collection;
 use RuntimeException;
 
 /**
@@ -79,10 +81,39 @@ final readonly class NotifyWorkspaceIfQuestionnaireCompleteAction
             dossierUrl: $dossierUrl,
         );
 
-        $this->getActiveUsersForTenant->handle($tenant)->each(
-            fn (User $user) => $user->notify($notification),
-        );
+        $staff = $this->getActiveUsersForTenant->handle($tenant);
+        $staff->each(fn (User $user) => $user->notify($notification));
+
+        $this->handler($dossier, $staff)?->notify(new ClientQuestionnaireCompletedMailNotification(
+            dossierId: $dossier->id,
+            dossierTitle: $dossier->title,
+            clientName: $client->name,
+            reviewUrl: route('workspaces.dossiers.review', [
+                'tenant' => $tenant,
+                'dossier' => $dossier,
+            ]),
+        ));
 
         event(new ClientQuestionnaireCompleted($tenant->slug, $dossier->id, $dossier->title, $client->name, $message, $dossierUrl));
+    }
+
+    /**
+     * The responsible staff member, else whoever last sent this client a link.
+     * Only while they still work here: the mail names a client.
+     *
+     * @param  Collection<int, User>  $staff
+     */
+    private function handler(Dossier $dossier, Collection $staff): ?User
+    {
+        return $staff->find($dossier->responsible_user_id)
+            ?? $staff->find($this->lastLinkSenderId($dossier));
+    }
+
+    private function lastLinkSenderId(Dossier $dossier): ?int
+    {
+        $senderId = $dossier->clientAccessGrants()->toBase()->latest('id')->value('created_by')
+            ?? $dossier->clientLevelAccessGrants()->toBase()->latest('id')->value('created_by');
+
+        return is_numeric($senderId) ? (int) $senderId : null;
     }
 }

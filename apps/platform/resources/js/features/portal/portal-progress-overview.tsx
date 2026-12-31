@@ -60,9 +60,11 @@ export default function PortalProgressOverview({
                             <h2 className="text-sm font-semibold tracking-tight text-pretty">
                                 {isComplete
                                     ? t('Everything has been submitted')
-                                    : t(':count items remaining', {
-                                          count: progress.remaining,
-                                      })}
+                                    : progress.remaining === 1
+                                      ? t('1 item remaining')
+                                      : t(':count items remaining', {
+                                            count: progress.remaining,
+                                        })}
                             </h2>
                             <p className="text-muted-foreground text-sm text-pretty">
                                 {isComplete
