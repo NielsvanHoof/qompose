@@ -24,10 +24,8 @@ const STATUS_CLASSES: Record<DocumentRequestStatus, string> = {
 };
 
 /**
- * The one place a document request status is drawn.
- *
- * Staff review and the client portal both render this, so an item that reads
- * "Approved" with a tick to a reviewer reads exactly the same to the client.
+ * A document request status as staff read it. Clients get their own wording
+ * in PortalRequestStatusBadge.
  */
 export default function DocumentRequestStatusBadge({
     status,

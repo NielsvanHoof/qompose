@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Clients\Http\Requests;
 
+use App\Accounts\Enums\Locale;
 use App\Clients\Models\Client;
 use App\Shared\Http\Requests\Concerns\LocalizesValidationAttributes;
 use App\Tenancy\Models\Tenant;
@@ -37,6 +38,7 @@ final class StoreClientRequest extends FormRequest
                 Rule::unique((new Client)->getTable(), 'email')
                     ->where('tenant_id', $this->tenantId()),
             ],
+            'locale' => ['sometimes', 'required', Rule::enum(Locale::class)],
         ];
     }
 

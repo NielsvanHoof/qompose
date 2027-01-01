@@ -36,9 +36,10 @@ final class DossierReminderController extends Controller
 
         Toast::success(__('Client reminder sent with a fresh secure link.'));
 
-        return to_route(
+        // Reminders are sent from the dashboard as well as the dossier.
+        return back(fallback: route(
             'workspaces.dossiers.show',
             $this->workspaceRouteParameters(['dossier' => $dossier]),
-        );
+        ));
     }
 }

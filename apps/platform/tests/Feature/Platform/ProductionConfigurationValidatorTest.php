@@ -31,6 +31,8 @@ beforeEach(function (): void {
         'filesystems.disks.s3.throw' => true,
         'logging.default' => 'stack',
         'logging.channels.stack.channels' => ['stderr_json', 'sentry_logs'],
+        'health.notifications.enabled' => true,
+        'health.notifications.mail.to' => 'operations@example.com',
         'mail.default' => 'ses',
         'mail.from.address' => 'support@example.com',
         'ocr.driver' => 'textract',
@@ -67,6 +69,16 @@ test('safe production configuration passes validation', function (): void {
         ->toBeGreaterThan(GenerateDossierExportJob::TIMEOUT_SECONDS)
         ->toBeGreaterThan(ProcessUploadedDocumentJob::TIMEOUT_SECONDS)
         ->toBeGreaterThan((int) config('transcription.timeouts.job'));
+});
+
+test('a shipped environment may switch health alerts off without naming a recipient', function (): void {
+    config([
+        'health.notifications.enabled' => false,
+        'health.notifications.mail.to' => '',
+    ]);
+
+    expect(fn () => resolve(ProductionConfigurationValidator::class)->validate())
+        ->not->toThrow(LogicException::class);
 });
 
 test('production rejects incomplete microsoft oauth credentials', function (): void {
@@ -189,6 +201,9 @@ test('production rejects unsafe configuration', function (string $key, mixed $va
     'unset two-factor mode' => ['security.two_factor.enforcement', null],
     'non-delivering mailer' => ['mail.default', 'log'],
     'invalid sender address' => ['mail.from.address', 'invalid'],
+    'health alerts with no recipient' => ['health.notifications.mail.to', ''],
+    'health alerts with an unset recipient' => ['health.notifications.mail.to', null],
+    'health alerts with an invalid recipient' => ['health.notifications.mail.to', 'operations'],
     'missing trusted proxies' => ['production.trusted_proxies', null],
     'empty trusted proxies' => ['production.trusted_proxies', ''],
     'REMOTE_ADDR trusted proxies' => ['production.trusted_proxies', 'REMOTE_ADDR'],

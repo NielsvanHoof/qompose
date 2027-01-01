@@ -268,6 +268,24 @@ test('staff cannot attach a dossier to a client in another tenant', function ():
         ->assertSessionHasErrors('client_id');
 });
 
+test('a new client opens once the firm already has dossiers', function (): void {
+    ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
+    Dossier::factory()->create([
+        'tenant_id' => $tenant->id,
+        'client_id' => Client::factory()->create(['tenant_id' => $tenant->id])->id,
+    ]);
+
+    $response = $this->actingAs($owner)->post(workspaceRoute('workspaces.clients.store', $tenant), [
+        'name' => 'Second Client',
+        'email' => 'second@example.com',
+    ]);
+
+    actingInWorkspace($tenant);
+    $response->assertRedirect(workspaceRoute('workspaces.clients.show', $tenant, [
+        'client' => Client::query()->where('email', 'second@example.com')->sole(),
+    ]));
+});
+
 test('read only staff cannot create clients or dossiers', function (): void {
     ['tenant' => $tenant] = provisionWorkspace();
     // Membership is required so the 403 comes from policy, not tenant middleware.

@@ -21,7 +21,7 @@ use RuntimeException;
  *
  * Never memoised: WorkspaceDashboardCache is keyed by tenant and date with no
  * user segment, so caching these counters would serve one member's queue to the
- * whole firm. Kept cheap instead — four indexed counts plus one short list,
+ * whole firm. Kept cheap instead — two indexed counts plus one short list,
  * served by dossiers_tenant_responsible_due_index.
  */
 final class FetchDashboardMyWorkQuery
@@ -36,16 +36,6 @@ final class FetchDashboardMyWorkQuery
     {
         $horizon = today()->addDays(self::AGENDA_DAYS);
 
-        $dueThisWeekQuery = $this->assignedOpenQuery($tenant, $user);
-        $dueThisWeekQuery->getQuery()
-            ->whereNotNull('due_date')
-            ->whereBetween('due_date', [today(), $horizon]);
-
-        $overdueQuery = $this->assignedOpenQuery($tenant, $user);
-        $overdueQuery->getQuery()
-            ->whereNotNull('due_date')
-            ->where('due_date', '<', today()->toDateString());
-
         $awaitingReviewQuery = $this->assignedOpenQuery($tenant, $user)
             ->whereHas('documentRequests', fn (QueryBuilder $documentRequestQuery) => $documentRequestQuery
                 ->getQuery()
@@ -53,8 +43,6 @@ final class FetchDashboardMyWorkQuery
 
         return new DashboardMyWorkData(
             assignedOpen: $this->assignedOpenQuery($tenant, $user)->toBase()->count(),
-            dueThisWeek: $dueThisWeekQuery->toBase()->count(),
-            overdue: $overdueQuery->toBase()->count(),
             awaitingMyReview: $awaitingReviewQuery->toBase()->count(),
             agenda: $this->agenda($tenant, $user, $horizon),
         );
@@ -62,7 +50,7 @@ final class FetchDashboardMyWorkQuery
 
     /**
      * Open dossiers this user is responsible for. A fresh builder each call so
-     * the four counters cannot leak predicates into one another.
+     * the counters and the agenda cannot leak predicates into one another.
      *
      * @return Builder<Dossier>
      */

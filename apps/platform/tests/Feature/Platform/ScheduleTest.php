@@ -42,6 +42,10 @@ test('nightly maintenance runs clear of the database backup window', function (s
     ['retention:prune-activity-log', '30 5 * * 0'],
 ]);
 
+test('expired data-subject exports are pruned every hour', function (): void {
+    expect(scheduledEventFor('retention:prune-data-subject-exports')?->expression)->toBe('0 * * * *');
+});
+
 test('horizon snapshot runs every five minutes for dashboard metrics', function (): void {
     $event = scheduledEventFor('horizon:snapshot');
 

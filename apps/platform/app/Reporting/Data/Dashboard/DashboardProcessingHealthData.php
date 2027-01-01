@@ -17,13 +17,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class DashboardProcessingHealthData extends Data
 {
-    /**
-     * @param  list<DashboardPipelineFailureData>  $recent
-     */
     public function __construct(
         public readonly int $failed,
         public readonly int $stuck,
-        /** Most recent runs needing attention, newest first. */
-        public readonly array $recent,
     ) {}
 }

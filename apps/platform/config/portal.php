@@ -73,10 +73,13 @@ return [
     | presentation thresholds for a nudge, not enforcement — nothing expires or
     | is blocked because of them, so they stay generous by default.
     |
+    | Keep expiring_link_days well below the seven days a reminder link lives,
+    | or every reminder flags its own client again.
+    |
     */
     'follow_up' => [
         'never_opened_days' => (int) env('PORTAL_NEVER_OPENED_DAYS', 3),
         'stale_activity_days' => (int) env('PORTAL_STALE_ACTIVITY_DAYS', 7),
-        'expiring_link_days' => (int) env('PORTAL_EXPIRING_LINK_DAYS', 7),
+        'expiring_link_days' => (int) env('PORTAL_EXPIRING_LINK_DAYS', 2),
     ],
 ];

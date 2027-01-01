@@ -59,6 +59,19 @@ const config: IndexQueryConfig = {
     defaults: { sort: 'name' },
 };
 
+const tabbedConfig: IndexQueryConfig = {
+    ...config,
+    filters: [
+        {
+            key: 'queue',
+            type: 'tabs',
+            label: 'View',
+            options: [{ value: 'overdue', label: 'Overdue' }],
+        },
+        ...config.filters,
+    ],
+};
+
 describe('IndexQueryToolbar', () => {
     it('flushes a search draft on blur instead of waiting for the debounce', async () => {
         const user = userEvent.setup();
@@ -226,5 +239,42 @@ describe('IndexQueryToolbar', () => {
                 mobile.value = false;
             }
         });
+    });
+
+    it('switches view from the tabs and keeps the other filters', async () => {
+        const user = userEvent.setup();
+        setFilters.mockClear();
+
+        render(<IndexQueryToolbar config={tabbedConfig} compact />);
+
+        expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Overdue' }));
+
+        expect(setFilters).toHaveBeenCalledWith({
+            status: 'open',
+            queue: 'overdue',
+        });
+    });
+
+    it('counts folded filters on the button and clears them together', async () => {
+        const user = userEvent.setup();
+        setFilters.mockClear();
+
+        render(<IndexQueryToolbar config={tabbedConfig} compact />);
+
+        expect(
+            screen.queryByRole('button', { name: /Status/ }),
+        ).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /Filters.*1/ }));
+        await user.click(
+            await screen.findByRole('button', { name: 'Clear filters' }),
+        );
+
+        expect(setFilters).toHaveBeenCalledWith({});
     });
 });

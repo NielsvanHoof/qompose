@@ -13,6 +13,7 @@ use App\Dossiers\Models\UploadedDocument;
 use App\Integrations\Models\OAuthConnection;
 use App\Pipelines\Models\Pipeline;
 use App\Pipelines\Models\PipelineStep;
+use App\Platform\Models\PendingFileDeletion;
 use App\Questionnaires\Models\QuestionnaireTemplate;
 use App\Questionnaires\Models\QuestionnaireTemplateItem;
 use App\Tenancy\Models\Tenant;
@@ -24,6 +25,7 @@ use Database\Factories\DocumentRequestFactory;
 use Database\Factories\DossierExportFactory;
 use Database\Factories\DossierFactory;
 use Database\Factories\OAuthConnectionFactory;
+use Database\Factories\PendingFileDeletionFactory;
 use Database\Factories\PipelineFactory;
 use Database\Factories\PipelineStepFactory;
 use Database\Factories\QuestionnaireTemplateFactory;
@@ -47,6 +49,7 @@ test('application models use stable morph aliases', function (): void {
         'dossier' => Dossier::class,
         'dossier_export' => DossierExport::class,
         'oauth_connection' => OAuthConnection::class,
+        'pending_file_deletion' => PendingFileDeletion::class,
         'pipeline' => Pipeline::class,
         'pipeline_step' => PipelineStep::class,
         'questionnaire_template' => QuestionnaireTemplate::class,
@@ -76,6 +79,7 @@ test('moved models resolve their explicit factories', function (): void {
         Dossier::class => DossierFactory::class,
         DossierExport::class => DossierExportFactory::class,
         OAuthConnection::class => OAuthConnectionFactory::class,
+        PendingFileDeletion::class => PendingFileDeletionFactory::class,
         UploadedDocument::class => UploadedDocumentFactory::class,
         QuestionnaireTemplate::class => QuestionnaireTemplateFactory::class,
         QuestionnaireTemplateItem::class => QuestionnaireTemplateItemFactory::class,

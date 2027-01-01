@@ -9,8 +9,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\ConversationStore;
-use Laravel\Ai\Contracts\Providers\TextProvider;
-use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Messages\UserMessage;
 
 covers(TenantAwareDatabaseConversationStore::class);
 
@@ -19,7 +18,7 @@ function conversationStore(): ConversationStore
     return resolve(ConversationStore::class);
 }
 
-function seedAgentMessage(string $conversationId, int $tenantId, string $content = 'Hello'): string
+function seedAgentMessage(string $conversationId, int $tenantId, string $content = 'Hello', string $participantType = 'user', int $participantId = 1): string
 {
     $id = (string) Str::uuid7();
 
@@ -27,17 +26,16 @@ function seedAgentMessage(string $conversationId, int $tenantId, string $content
         'id' => $id,
         'tenant_id' => $tenantId,
         'conversation_id' => $conversationId,
-        'participant_type' => 'user',
-        'participant_id' => 1,
+        'participant_type' => $participantType,
+        'participant_id' => $participantId,
         'agent' => ChecklistDraftAgent::class,
         'role' => 'user',
         'content' => $content,
         'attachments' => '[]',
-        'tool_calls' => '[]',
-        'tool_results' => '[]',
+        'steps' => '[]',
         'usage' => '[]',
         'meta' => '[]',
-        'approval_state' => null,
+        'status' => 'completed',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -74,19 +72,12 @@ test('storing a user message stamps the current tenant', function (): void {
         'Draft a reminder',
     );
 
-    $prompt = new AgentPrompt(
-        new ChecklistDraftAgent('English'),
-        'Please draft a reminder',
-        [],
-        Mockery::mock(TextProvider::class),
-        'test-model',
-    );
-
     $messageId = $store->storeUserMessage(
         $conversationId,
         $owner->getMorphClass(),
         $owner->getKey(),
-        $prompt,
+        ChecklistDraftAgent::class,
+        new UserMessage('Please draft a reminder'),
     );
 
     $row = DB::table('agent_conversation_messages')->where('id', $messageId)->first();
@@ -112,11 +103,12 @@ test('latest conversation id does not leak across tenants', function (): void {
         $owner->getKey(),
         'Firm A thread',
     );
+    seedAgentMessage($idA, $tenantA->id, participantType: $owner->getMorphClass(), participantId: $owner->id);
 
     ['tenant' => $tenantB] = provisionWorkspace('Firm B', $owner);
 
     expect($tenantB->id)->not->toBe($tenantA->id)
-        ->and(conversationStore()->latestConversationId($owner->getMorphClass(), $owner->getKey()))
+        ->and(conversationStore()->latestConversationId($owner->getMorphClass(), $owner->getKey(), ChecklistDraftAgent::class))
         ->toBeNull();
 
     $idB = conversationStore()->storeConversation(
@@ -124,13 +116,14 @@ test('latest conversation id does not leak across tenants', function (): void {
         $owner->getKey(),
         'Firm B thread',
     );
+    seedAgentMessage($idB, $tenantB->id, participantType: $owner->getMorphClass(), participantId: $owner->id);
 
-    expect(conversationStore()->latestConversationId($owner->getMorphClass(), $owner->getKey()))
+    expect(conversationStore()->latestConversationId($owner->getMorphClass(), $owner->getKey(), ChecklistDraftAgent::class))
         ->toBe($idB);
 
     actingInWorkspace($tenantA);
 
-    expect(conversationStore()->latestConversationId($owner->getMorphClass(), $owner->getKey()))
+    expect(conversationStore()->latestConversationId($owner->getMorphClass(), $owner->getKey(), ChecklistDraftAgent::class))
         ->toBe($idA);
 });
 

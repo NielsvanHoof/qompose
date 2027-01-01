@@ -11,19 +11,17 @@ use App\Dossiers\Models\UploadedDocument;
 use App\Pipelines\Enums\PipelineType;
 use App\Pipelines\Models\Pipeline;
 use App\Pipelines\Support\PipelineSubjectPresenterRegistry;
-use App\Reporting\Queries\Dashboard\FetchDashboardProcessingHealthQuery;
 use App\Reporting\Queries\Pipelines\FetchPipelineIndexQuery;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Support\Facades\DB;
 
-dataset('processing context surfaces', ['index' => false, 'dashboard' => true]);
 dataset('processing context types', [
     'document scan' => PipelineType::OcrDocument,
     'transcription' => PipelineType::AudioTranscription,
     'export' => PipelineType::DossierExport,
 ]);
 
-test('processing rows describe each subject with client and dossier context', function (bool $dashboard, PipelineType $type): void {
+test('processing rows describe each subject with client and dossier context', function (PipelineType $type): void {
     ['tenant' => $tenant] = provisionWorkspace();
     $pipeline = processingContextPipeline($tenant, $type);
     $expectedType = match ($type) {
@@ -38,7 +36,7 @@ test('processing rows describe each subject with client and dossier context', fu
     };
     $dossier = Dossier::query()->sole();
 
-    $rows = processingContextRows($tenant, $dashboard);
+    $rows = processingContextRows();
 
     expect($rows)->toHaveCount(1)
         ->and($rows[0]['subject'])->toBe([
@@ -48,14 +46,14 @@ test('processing rows describe each subject with client and dossier context', fu
             'context' => 'Acme Client · Payroll 2026',
             'href' => workspaceRoute('workspaces.dossiers.show', $tenant, ['dossier' => $dossier->id]),
         ]);
-})->with('processing context surfaces')->with('processing context types');
+})->with('processing context types');
 
-test('processing rows retain subject identity after the subject is deleted', function (bool $dashboard, PipelineType $type): void {
+test('processing rows retain subject identity after the subject is deleted', function (PipelineType $type): void {
     ['tenant' => $tenant] = provisionWorkspace();
     $pipeline = processingContextPipeline($tenant, $type);
     $pipeline->pipelineable->delete();
 
-    $rows = processingContextRows($tenant, $dashboard);
+    $rows = processingContextRows();
 
     expect($rows)->toHaveCount(1)
         ->and($rows[0]['subject'])->toMatchArray([
@@ -64,9 +62,9 @@ test('processing rows retain subject identity after the subject is deleted', fun
             'context' => null,
             'href' => null,
         ]);
-})->with('processing context surfaces')->with('processing context types');
+})->with('processing context types');
 
-test('processing rows do not disclose another tenants subjects or runs', function (bool $dashboard, PipelineType $type): void {
+test('processing rows do not disclose another tenants subjects or runs', function (PipelineType $type): void {
     ['tenant' => $tenant] = provisionWorkspace();
     ['tenant' => $foreignTenant] = provisionWorkspace('Other firm');
     $foreignPipeline = processingContextPipeline($foreignTenant, $type);
@@ -78,7 +76,7 @@ test('processing rows do not disclose another tenants subjects or runs', functio
         'pipelineable_id' => $foreignPipeline->pipelineable_id,
     ]);
 
-    $rows = processingContextRows($tenant, $dashboard);
+    $rows = processingContextRows();
 
     expect($rows)->toHaveCount(1)
         ->and($rows[0]['id'])->toBe($localPipeline->id)
@@ -87,27 +85,27 @@ test('processing rows do not disclose another tenants subjects or runs', functio
             'context' => null,
             'href' => null,
         ]);
-})->with('processing context surfaces')->with('processing context types');
+})->with('processing context types');
 
-test('processing context query counts stay constant as each subject type gains rows', function (bool $dashboard, PipelineType $type): void {
+test('processing context query counts stay constant as each subject type gains rows', function (PipelineType $type): void {
     ['tenant' => $tenant] = provisionWorkspace();
     processingContextPipeline($tenant, $type);
-    $singleRowQueries = processingContextQueryCount($tenant, $dashboard);
+    $singleRowQueries = processingContextQueryCount();
     processingContextPipeline($tenant, $type);
     processingContextPipeline($tenant, $type);
 
-    $multipleRowQueries = processingContextQueryCount($tenant, $dashboard);
+    $multipleRowQueries = processingContextQueryCount();
 
-    expect(processingContextRows($tenant, $dashboard))->toHaveCount(3)
+    expect(processingContextRows())->toHaveCount(3)
         ->and($multipleRowQueries)->toBe($singleRowQueries);
-})->with('processing context surfaces')->with('processing context types');
+})->with('processing context types');
 
-test('an unregistered presenter leaves processing rows readable without a description', function (bool $dashboard): void {
+test('an unregistered presenter leaves processing rows readable without a description', function (): void {
     ['tenant' => $tenant] = provisionWorkspace();
     $pipeline = processingContextPipeline($tenant, PipelineType::AudioTranscription);
     $this->app->instance(PipelineSubjectPresenterRegistry::class, new PipelineSubjectPresenterRegistry());
 
-    $rows = processingContextRows($tenant, $dashboard);
+    $rows = processingContextRows();
 
     expect($rows[0]['subject'])->toBe([
         'type' => 'AudioRecording',
@@ -116,62 +114,60 @@ test('an unregistered presenter leaves processing rows readable without a descri
         'context' => null,
         'href' => null,
     ]);
-})->with('processing context surfaces');
+});
 
-test('processing context falls back to the dossier title when its client is unavailable', function (bool $dashboard): void {
+test('processing context falls back to the dossier title when its client is unavailable', function (): void {
     ['tenant' => $tenant] = provisionWorkspace();
     processingContextPipeline($tenant, PipelineType::AudioTranscription);
     Client::query()->sole()->delete();
 
-    $rows = processingContextRows($tenant, $dashboard);
+    $rows = processingContextRows();
 
     expect($rows[0]['subject']['context'])->toBe('Payroll 2026');
-})->with('processing context surfaces');
+});
 
-test('mixed process types are described together without per-row queries', function (bool $dashboard): void {
+test('mixed process types are described together without per-row queries', function (): void {
     ['tenant' => $tenant] = provisionWorkspace();
     foreach (PipelineType::cases() as $type) {
         processingContextPipeline($tenant, $type);
     }
-    $initialQueries = processingContextQueryCount($tenant, $dashboard);
+    $initialQueries = processingContextQueryCount();
     processingContextPipeline($tenant, PipelineType::OcrDocument);
     processingContextPipeline($tenant, PipelineType::AudioTranscription);
 
-    $queries = processingContextQueryCount($tenant, $dashboard);
-    $rows = processingContextRows($tenant, $dashboard);
+    $queries = processingContextQueryCount();
+    $rows = processingContextRows();
 
     expect($queries)->toBe($initialQueries)
         ->and($rows)->toHaveCount(5)
         ->and(array_column(array_column($rows, 'subject'), 'type'))
         ->toContain('UploadedDocument', 'AudioRecording', 'DossierExport');
-})->with('processing context surfaces');
+});
 
-test('processing context is absent when the dossier is unavailable', function (bool $dashboard): void {
+test('processing context is absent when the dossier is unavailable', function (): void {
     ['tenant' => $tenant] = provisionWorkspace();
     processingContextPipeline($tenant, PipelineType::AudioTranscription);
     Dossier::query()->sole()->delete();
 
-    $rows = processingContextRows($tenant, $dashboard);
+    $rows = processingContextRows();
 
     expect($rows[0]['subject']['label'])->toBe('client-call.m4a')
         ->and($rows[0]['subject']['context'])->toBeNull();
-})->with('processing context surfaces');
+});
 
 /** @return list<array<string, mixed>> */
-function processingContextRows(Tenant $tenant, bool $dashboard): array
+function processingContextRows(): array
 {
-    return $dashboard
-        ? resolve(FetchDashboardProcessingHealthQuery::class)->handle($tenant)->toArray()['recent']
-        : resolve(FetchPipelineIndexQuery::class)->handle()->items();
+    return resolve(FetchPipelineIndexQuery::class)->handle()->items();
 }
 
-function processingContextQueryCount(Tenant $tenant, bool $dashboard): int
+function processingContextQueryCount(): int
 {
     DB::flushQueryLog();
     DB::enableQueryLog();
 
     try {
-        processingContextRows($tenant, $dashboard);
+        processingContextRows();
 
         return count(DB::getQueryLog());
     } finally {

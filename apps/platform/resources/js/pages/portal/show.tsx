@@ -69,7 +69,7 @@ export default function PortalShow({
                 {dossier.status !== 'completed' ? (
                     <p className="border-border/70 bg-card text-muted-foreground rounded-xl border px-4 py-3 text-base text-pretty shadow-xs">
                         {t(
-                            'Your answers are saved as you go. You can leave and come back using the same link.',
+                            'Each answer is saved when you submit it. You can stop at any time and continue later with the same link.',
                         )}
                     </p>
                 ) : null}

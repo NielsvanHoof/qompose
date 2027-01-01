@@ -11,6 +11,7 @@ use App\ClientPortal\Listeners\Outreach\LogClientPortalInviteFailed;
 use App\ClientPortal\Listeners\Outreach\LogClientPortalInviteSent;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\ClientPortal\Notifications\Outreach\ClientPortalInviteNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
@@ -202,7 +203,7 @@ test('guest can upload a document through the portal', function (): void {
         ->and($context['dossier']->fresh()->status)->toBe(DossierStatus::InReview);
 });
 
-test('portal cannot upload while a file item awaits review', function (): void {
+test('portal cannot upload once a file item is approved', function (): void {
     Storage::fake('local');
     config(['filesystems.default' => 'local']);
 
@@ -213,7 +214,7 @@ test('portal cannot upload while a file item awaits review', function (): void {
         'tenant_id' => $context['tenant']->id,
         'dossier_id' => $context['dossier']->id,
         'title' => 'Payslip January 2025',
-        'status' => DocumentRequestStatus::Submitted,
+        'status' => DocumentRequestStatus::Accepted,
     ]);
 
     $this->get(route('portal.exchange', $context['plainTextToken']));
@@ -230,7 +231,7 @@ test('portal cannot upload while a file item awaits review', function (): void {
     expect(UploadedDocument::query()->where('document_request_id', $documentRequest->id)->exists())->toBeFalse();
 });
 
-test('portal cannot answer while a text item awaits review', function (): void {
+test('portal cannot answer once a text item is approved', function (): void {
     $context = createPortalDossierWithGrant();
 
     actingInWorkspace($context['tenant']);
@@ -239,7 +240,7 @@ test('portal cannot answer while a text item awaits review', function (): void {
         'dossier_id' => $context['dossier']->id,
         'type' => QuestionnaireItemType::Text,
         'title' => 'Registered address',
-        'status' => DocumentRequestStatus::Submitted,
+        'status' => DocumentRequestStatus::Accepted,
     ]);
 
     $this->get(route('portal.exchange', $context['plainTextToken']));
@@ -452,10 +453,12 @@ test('staff can email a portal invite when creating an access grant', function (
             'send_invite' => true,
         ])
         ->assertRedirect(workspaceRoute('workspaces.dossiers.show', $tenant, ['dossier' => $dossier]))
-        ->assertSessionHas('access_grant_token')
-        ->assertSessionHas('access_grant_portal_url');
+        ->assertSessionMissing('access_grant_token')
+        ->assertSessionMissing('access_grant_portal_url');
 
     $grant = ClientAccessGrant::query()->sole();
+
+    $portalUrl = '';
 
     Notification::assertSentOnDemand(
         ClientPortalInviteNotification::class,
@@ -463,7 +466,8 @@ test('staff can email a portal invite when creating an access grant', function (
             ClientPortalInviteNotification $notification,
             array $channels,
             AnonymousNotifiable $notifiable,
-        ) use ($grant): bool {
+        ) use ($grant, &$portalUrl): bool {
+            $portalUrl = $notification->portalUrl;
             $queuedJob = new SendQueuedNotifications($notifiable, $notification, $channels);
 
             expect($notification)->toBeInstanceOf(ShouldBeEncrypted::class)
@@ -491,7 +495,7 @@ test('staff can email a portal invite when creating an access grant', function (
         AuditEvent::ClientPortalInviteQueued->value,
     );
 
-    $plainTextToken = (string) session('access_grant_token');
+    $plainTextToken = Str::afterLast($portalUrl, '/');
     $auditPayload = (string) json_encode(
         Activity::query()
             ->whereIn('event', $auditEvents)
@@ -583,7 +587,7 @@ test('portal invitation delivery outcomes are audited without the bearer url', f
         dossier: $context['dossier'],
         portalUrl: route('portal.exchange', $context['plainTextToken']),
         expiresAt: $context['grant']->expires_at,
-        firmName: $context['tenant']->name,
+        mail: new ClientMail($context['tenant']->name),
     );
     $notifiable = (new AnonymousNotifiable)->route('mail', $context['client']->email);
 
@@ -622,7 +626,7 @@ test('delivery audit failures are reported without retrying a delivered invitati
         dossier: $context['dossier'],
         portalUrl: route('portal.exchange', $context['plainTextToken']),
         expiresAt: $context['grant']->expires_at,
-        firmName: $context['tenant']->name,
+        mail: new ClientMail($context['tenant']->name),
     );
     $notifiable = (new AnonymousNotifiable)->route('mail', $context['client']->email);
 

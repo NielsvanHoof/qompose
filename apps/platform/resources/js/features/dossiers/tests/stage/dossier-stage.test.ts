@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
     dossierStageCompletion,
-    dossierStageHint,
     dossierStageLabel,
-    STAGE_HINTS,
     STAGE_LABELS,
     STAGE_ORDER,
 } from '@/features/dossiers/stage/dossier-stage';
@@ -30,12 +28,6 @@ function dossier(overrides: Partial<Dossier> = {}): Dossier {
 describe('dossierStageLabel', () => {
     it.each(STAGE_ORDER)('resolves the label for %s through t()', (stage) => {
         expect(dossierStageLabel(stage, identity)).toBe(STAGE_LABELS[stage]);
-    });
-});
-
-describe('dossierStageHint', () => {
-    it.each(STAGE_ORDER)('resolves the hint for %s through t()', (stage) => {
-        expect(dossierStageHint(stage, identity)).toBe(STAGE_HINTS[stage]);
     });
 });
 
@@ -66,30 +58,8 @@ describe('dossierStageCompletion', () => {
         expect(completion.prepare).toBe('completed');
     });
 
-    it('completes invite once a valid access grant exists', () => {
-        const completion = dossierStageCompletion(
-            dossier({
-                access_grants: [{ is_valid: true }] as Dossier['access_grants'],
-            }),
-        );
-
-        expect(completion.invite).toBe('completed');
-    });
-
-    it('does not complete invite for an access grant that is no longer valid', () => {
-        const completion = dossierStageCompletion(
-            dossier({
-                access_grants: [
-                    { is_valid: false },
-                ] as Dossier['access_grants'],
-            }),
-        );
-
-        expect(completion.invite).toBe('incomplete');
-    });
-
-    it.each(['in_review', 'completed'] as const)(
-        'completes invite once the dossier reaches %s, even without an access grant',
+    it.each(['awaiting_client', 'in_review', 'completed'] as const)(
+        'keeps the send stage done at %s, even after every link expired',
         (status) => {
             const completion = dossierStageCompletion(dossier({ status }));
 

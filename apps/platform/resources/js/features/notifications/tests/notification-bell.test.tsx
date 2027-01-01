@@ -15,7 +15,6 @@ vi.mock('@inertiajs/react', () => ({
         children,
         action,
         onSuccess,
-        ...props
     }: {
         children: (state: { processing: boolean }) => React.ReactNode;
         action?: string;
@@ -23,9 +22,7 @@ vi.mock('@inertiajs/react', () => ({
         method?: string;
         className?: string;
     }) => {
-        // Strip Inertia-only props before rendering a DOM form.
-        void props;
-
+        // Only DOM-safe props are read, so Inertia-only ones never reach the form.
         return (
             <form
                 action={action}

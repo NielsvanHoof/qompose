@@ -26,7 +26,7 @@ export default function FirmReminderSection({
                 <CardTitle>{t('Client reminders')}</CardTitle>
                 <CardDescription>
                     {t(
-                        'The rhythm new dossiers start with. Any dossier can still be given its own interval, or none at all.',
+                        'New dossiers remind the client automatically at this rhythm. You can change it or turn it off per dossier.',
                     )}
                 </CardDescription>
             </CardHeader>
@@ -37,7 +37,7 @@ export default function FirmReminderSection({
                         name="default_reminder_interval_days"
                         label={t('Default reminder interval')}
                         description={t(
-                            'Days between reminders on a new dossier while documents are still outstanding.',
+                            'Days between reminders while the client still has something to provide.',
                         )}
                         unit={t('days')}
                         setting={reminders.default_interval_days}

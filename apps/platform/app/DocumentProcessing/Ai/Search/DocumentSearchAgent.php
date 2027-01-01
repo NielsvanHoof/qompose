@@ -27,13 +27,13 @@ use Laravel\Ai\Providers\Tools\ProviderTool;
 #[MaxTokens(1024)]
 #[MaxSteps(6)]
 #[Temperature(0)]
-final readonly class DocumentSearchAgent implements Agent, HasStructuredOutput, HasTools
+final class DocumentSearchAgent implements Agent, HasStructuredOutput, HasTools
 {
     use Promptable;
     use ResolvesConfiguredModel;
 
     public function __construct(
-        private string $languageLabel,
+        private readonly string $languageLabel,
     ) {}
 
     public function instructions(): string

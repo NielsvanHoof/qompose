@@ -31,6 +31,9 @@ Mock third-party SDKs with Mockery; never mock your own Actions or Queries in Fe
 ## Mutate covers() files per file
 Focused policy/transition/action/query/mapper tests declare `covers(Class)`. Run `composer test:mutate` (per-file loop over `covers()` tests) so other covers() targets are not scored as UNCOVERED. Mutation stays local; do not add `--mutate` to `ci:check`.
 
+## Browser smoke suite
+`tests/Browser` is a small smoke suite (decision-13), run with `composer test:browser` and by its own CI job. It is deliberately not a `phpunit.xml` suite, so the shards never pick it up. Add to it only for JavaScript behaviour a Feature test cannot reach, and end each test with `assertNoJavaScriptErrors()`. Rebuild the frontend first: tests load the built manifest. Keep Playwright at `~1.65.0` until the plugin supports 1.66 (see `docs/testing.md`).
+
 ## CI shards
 Commit `tests/.pest/shards.json` and refresh with `composer test:shards:update`. Platform CI runs `php vendor/bin/pest --parallel --ci --shard=N/4` (not `artisan test --parallel --shard` under Pest 5).
 

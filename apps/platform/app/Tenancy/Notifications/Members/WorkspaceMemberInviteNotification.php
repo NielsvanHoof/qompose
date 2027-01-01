@@ -73,7 +73,7 @@ final class WorkspaceMemberInviteNotification extends Notification implements Sh
             ->line(__('This invitation expires on :date.', [
                 'date' => $this->expiresAt
                     ->timezone($this->displayTimezone)
-                    ->format('j F Y, H:i (T)'),
+                    ->translatedFormat('j F Y, H:i (T)'),
             ]))
             ->action(__('Accept invitation'), $this->acceptUrl)
             ->line(__('If you did not expect this email, you can ignore it.'))

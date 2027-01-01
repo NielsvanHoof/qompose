@@ -1,7 +1,6 @@
-import { Link } from '@inertiajs/react';
-import { ArrowRight, Mail, Plus } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import Heading from '@/components/primitives/heading';
-import { Button, LinkButton } from '@/components/ui/button';
 import {
     DossierPermissionsProvider,
     useDossierCapabilities,
@@ -14,20 +13,17 @@ import {
     type DossierPanel,
     isDossierPanel,
 } from '@/features/dossiers/show/dossier-panel';
+import DossierNextStepCard from '@/features/dossiers/show/dossier-next-step-card';
 import DossierPanels from '@/features/dossiers/show/dossier-panels';
 import DossierStateBand from '@/features/dossiers/show/dossier-state-band';
 import DossierStatusSheet from '@/features/dossiers/show/dossier-status-sheet';
 import DossierStatusBadge from '@/features/dossiers/status/dossier-status-badge';
 import type { Dossier } from '@/features/dossiers/types';
-import type { Firm } from '@/features/workspaces/types';
+import type { Delivery } from '@/features/portal/send-to-client-dialog';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import { useUrlTab } from '@/hooks/use-url-tab';
-import {
-    builder as builderDossier,
-    review as reviewDossier,
-    show as showDossier,
-} from '@/routes/workspaces/dossiers';
+import { show as showDossier } from '@/routes/workspaces/dossiers';
 
 type DossierShowContentProps = {
     dossier: Dossier;
@@ -43,12 +39,8 @@ type DossierShowContentProps = {
     canRollOver: boolean;
 };
 
-type PrimaryAction =
-    | { kind: 'link'; label: string; href: string }
-    | { kind: 'panel'; label: string; panel: DossierPanel };
-
 /**
- * Staff dossier overview — a compact stepper over a workbench and status rail.
+ * Staff dossier overview — a stepper and the next step over a workbench and status rail.
  */
 export default function DossierShowContent({
     dossier,
@@ -88,50 +80,6 @@ export default function DossierShowContent({
     );
 }
 
-function resolvePrimaryAction(
-    dossier: Dossier,
-    canManage: boolean,
-    canReview: boolean,
-    t: (key: string) => string,
-    routeArgs: { tenant: Firm; dossier: number },
-): PrimaryAction | null {
-    if (!canManage || dossier.status === 'completed') {
-        return null;
-    }
-
-    const hasFormItems = dossier.review_summary.total > 0;
-    const hasReadyForReview = dossier.review_summary.submitted > 0;
-    const hasValidInvite = dossier.access_grants.some(
-        (grant) => grant.is_valid,
-    );
-
-    if (!hasFormItems) {
-        return {
-            kind: 'link',
-            label: t('Build form'),
-            href: builderDossier(routeArgs).url,
-        };
-    }
-
-    if (hasReadyForReview && canReview) {
-        return {
-            kind: 'link',
-            label: t('Review submissions'),
-            href: reviewDossier(routeArgs).url,
-        };
-    }
-
-    if (!hasValidInvite) {
-        return {
-            kind: 'panel',
-            label: t('Invite client'),
-            panel: 'access',
-        };
-    }
-
-    return null;
-}
-
 /**
  * Which panel opens when the URL does not name one.
  *
@@ -155,6 +103,9 @@ function defaultPanel(
     return 'waiting';
 }
 
+/** Long enough for the queued email to leave and be recorded. */
+const EMAIL_RECORDED_AFTER_MS = 3000;
+
 function DossierShowBody({
     dossier,
     accessGrantToken,
@@ -167,7 +118,7 @@ function DossierShowBody({
     hasFormItems: boolean;
 }) {
     const { t } = useTranslation();
-    const { canManage, canReview, canDownload, canEditDetails, canRollOver } =
+    const { canManage, canDownload, canEditDetails, canRollOver } =
         useDossierCapabilities();
     const currentWorkspace = useCurrentWorkspace();
 
@@ -180,19 +131,33 @@ function DossierShowBody({
         isDossierPanel,
         defaultPanel(dossier, accessGrantPortalUrl, canDownload),
     );
+    const [emailsQueued, setEmailsQueued] = useState(0);
 
-    const routeArgs = {
-        tenant: currentWorkspace,
-        dossier: dossier.id,
-    };
+    // The page is rendered before the queue sends the email, so it would keep
+    // saying "not sent yet" until staff refresh it themselves.
+    useEffect(() => {
+        if (emailsQueued === 0) {
+            return;
+        }
 
-    const primaryAction = resolvePrimaryAction(
-        dossier,
-        canManage,
-        canReview,
-        t,
-        routeArgs,
-    );
+        const timer = setTimeout(
+            () => router.reload({ only: ['dossier'] }),
+            EMAIL_RECORDED_AFTER_MS,
+        );
+
+        return () => clearTimeout(timer);
+    }, [emailsQueued]);
+
+    function handleDelivered(delivery: Delivery) {
+        if (delivery === 'copy') {
+            // The link is shown once, on this panel only.
+            setPanel('access');
+        }
+
+        if (delivery === 'email') {
+            setEmailsQueued((count) => count + 1);
+        }
+    }
 
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-8">
@@ -237,26 +202,6 @@ function DossierShowBody({
                     />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    {primaryAction ? (
-                        primaryAction.kind === 'link' ? (
-                            <LinkButton href={primaryAction.href}>
-                                {primaryAction.label === t('Build form') ? (
-                                    <Plus aria-hidden />
-                                ) : (
-                                    <ArrowRight aria-hidden />
-                                )}
-                                {primaryAction.label}
-                            </LinkButton>
-                        ) : (
-                            <Button
-                                type="button"
-                                onClick={() => setPanel(primaryAction.panel)}
-                            >
-                                <Mail aria-hidden />
-                                {primaryAction.label}
-                            </Button>
-                        )
-                    ) : null}
                     <DossierStatusSheet>
                         <DossierContextRailBody dossier={dossier} />
                     </DossierStatusSheet>
@@ -269,10 +214,16 @@ function DossierShowBody({
                 </div>
             </div>
 
-            <DossierStateBand
-                dossier={dossier}
-                onSelectInvite={() => setPanel('access')}
-            />
+            <div className="space-y-3">
+                <DossierStateBand
+                    dossier={dossier}
+                    onSelectInvite={() => setPanel('access')}
+                />
+                <DossierNextStepCard
+                    dossier={dossier}
+                    onDelivered={handleDelivered}
+                />
+            </div>
 
             <div className="grid min-w-0 gap-6 lg:grid-cols-12">
                 <div className="min-w-0 lg:col-span-8">
@@ -280,6 +231,7 @@ function DossierShowBody({
                         dossier={dossier}
                         panel={panel}
                         onSelectPanel={setPanel}
+                        onDelivered={handleDelivered}
                         accessGrantToken={accessGrantToken}
                         accessGrantPortalUrl={accessGrantPortalUrl}
                         hasFormItems={hasFormItems}

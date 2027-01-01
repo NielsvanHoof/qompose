@@ -14,6 +14,8 @@ Why it exists: six controls stacked one per row measured 338px on a 375px screen
 
 The count badge is not decoration. Collapsing filters is only safe if an applied filter stays visible somewhere, otherwise a filtered list looks wrong with no discoverable cause. Keep it if you restructure this.
 
+From md: up, `compact` (dossiers) keeps search and sort in one row and folds the other filters into a popover with the same count badge. A filter of type `tabs` never folds: it renders above the toolbar in every layout.
+
 Testing the mobile branch: test/setup.ts stubs matchMedia to always report `matches: false`, so the desktop tree is all you get by default. Mock `@/hooks/use-mobile` through vi.hoisted to exercise the other branch.
 
 ## IndexQuery labels are already localized — do not t() them

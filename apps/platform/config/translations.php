@@ -108,10 +108,13 @@ return [
         'Stuck' => 'Pipelines',
         'Cancelled' => 'Pipelines',
 
-        // resources/views/vendor/mail/{html,text}/message.blade.php — views
+        // resources/views/vendor/{mail,notifications} — views
         // are outside the scanner roots (app/, resources/js), so the call
         // site is invisible to placement.
         'All rights reserved.' => 'Shared',
+        'Does the button not work? Copy this address into your browser:' => 'Shared',
+        'Hello!' => 'Shared',
+        'Sent securely on behalf of :firm via :app.' => 'Shared',
 
         // bootstrap/app.php PostTooLarge handler — bootstrap/ is outside the
         // scanner roots, so this __() call is invisible to placement.
@@ -151,11 +154,6 @@ return [
         'Analyzing document structure (forms and tables)…' => 'Questionnaires',
         'Analysis is still running. Results will update shortly.' => 'Questionnaires',
         'Document analysis is still running. Results will update shortly.' => 'Questionnaires',
-
-        // dossier-stage.ts STAGE_HINTS — map name is not *_LABELS|labels.
-        'Build the client form by dragging fields into place.' => 'Dossiers',
-        'Send a portal link so the client can complete the form. Then continue to Review.' => 'Dossiers',
-        'Check submissions, approve or request changes, then complete the dossier.' => 'Dossiers',
 
         // dossier-export-card.tsx — ternary string literals inside t().
         'Ready' => 'Dossiers',

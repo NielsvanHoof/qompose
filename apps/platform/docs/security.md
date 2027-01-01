@@ -482,6 +482,11 @@ clamped when it is read.
 
 The remaining rows are platform operations and are not firm-configurable.
 
+A purge removes the database rows first and the stored files after that commits.
+Each file is recorded in `pending_file_deletions` in the same transaction, so a
+file that storage fails to delete is reported and retried by the next nightly run
+rather than left behind with nothing pointing at it.
+
 ### Data-subject requests
 
 Retention above is *scheduled* deletion. A client exercising their rights on
@@ -495,7 +500,9 @@ legally obliged to keep this" is a valid answer, but it has to be defensible lat
 document requests and answers, uploads, audio and transcripts, portal access
 history, activity trail — plus the original files. It runs as a queued job and the
 artefact expires after `retention.data_subject_export_hours` (72), because a copy
-of everything about one person must not sit on disk indefinitely. Portal grant
+of everything about one person must not sit on disk indefinitely.
+`retention:prune-data-subject-exports` deletes expired archives hourly and keeps the
+request itself. Portal grant
 tokens are deliberately excluded: a token is access, not data.
 
 **Erasure** (Art. 17) is *anonymisation*, and the UI says so to the operator:
@@ -518,6 +525,10 @@ Three things that make this correct rather than merely plausible:
   trail is *deleted* via `PurgeSubjectActivityLogAction`, not redacted in place.
   The firm loses the access trail for those dossiers; the erasure entry recorded
   against the *request* survives, with counts of what it covered.
+- **Export archives cannot be lost track of.** Clearing an archive's path —
+  by erasure, expiry or a client purge — records it
+  in `pending_file_deletions` in the same transaction, so a delete that storage
+  refuses is reported and retried nightly by `retention:purge-legal`.
 - **The retained records may still identify the person.** A payslip is a payslip.
   Art. 17(3)(b) permits the retention, but the answer to the client has to say so.
 
@@ -532,7 +543,7 @@ confirmation, like every document route.
 production if any of these is wrong: `app.debug` on, non-HTTPS `APP_URL`, cache or
 queue not Redis, Redis not on TLS, sessions not Redis/encrypted/secure/domain-scoped,
 filesystem not S3 (with throw + report on), broadcasting not Reverb, OCR driver not
-Textract, no delivering mailer, either Sentry DSN empty (the PHP one and the browser
+Textract, no delivering mailer, health alerts on without a valid `HEALTH_TO_ADDRESS`, either Sentry DSN empty (the PHP one and the browser
 one — a React render error produces no PHP exception and no log line, so unreported
 its only symptom is a user saying the screen went blank), trusted proxies unset /
 set to `REMOTE_ADDR` / `*` (must be LB/VPC CIDRs or `PRIVATE_SUBNETS`), or any AI
@@ -571,7 +582,7 @@ client document enters the system.
 | ~~**No application compute in Pulumi**~~ | **Resolved differently than decision-8 planned.** The Pulumi compute plane was authored but never deployed; TASK-43 handed compute to Laravel Cloud instead and deleted the ECS/ALB/CloudFront/ElastiCache/ECR/Secrets Manager modules. Deploys are a git push. `infra/` now holds the data plane plus the VPC that hosts RDS. | n/a — resolved | decision-2 → decision-8 → decision-9 |
 | **One static IAM access key shared by local development and Laravel Cloud** | Laravel Cloud is not something AWS can hand a role to, so the deployed application authenticates with a long-lived access key — today the *same* key the `local` stack mints (`applicationUserAccess` is true only there). What bounds the risk is the policy, not the credential: one narrow managed policy (`infra/src/shared/policies.ts`) covering the documents bucket, the OCR/Transcribe queues, Bedrock, one KMS key, and SES send. CI never uses it — GitHub OIDC. Rotation is the whole mitigation: [runbook](../infra/README.md#rotating-the-application-access-key). | When staging and production get their own AWS stacks, so each Laravel Cloud environment carries a key from its matching stack and a laptop stops sharing production's credential. Closing it entirely needs Private Cloud. | decision-3, superseded by decision-10 |
 | **Portal grants re-exchangeable and watched, not bound** | Product choice: lost emails and multi-device use made single-use tokens a support burden. New-device redemption is watched (`notify` / `block` / `ignore`); a leaked link from a matching network + browser family can still pass. Canonical rationale stays in [Known tradeoff](#client-portal) above — do not rewrite it here. | Before first real client document: reassess defaulting `block`, shorter TTL, or tighter binding for the first paying firm. | decision-4 |
-| **No browser end-to-end tests** | Vitest line ratchet on the shared-trunk suite; portal behaviour covered at HTTP feature level in `tests/Feature/Portal/`. TASK-14.4 removed dead Playwright/Pest browser scaffolding rather than writing smoke tests. | Before first real client document if portal UX regressions become a release risk, or when browser CI budget is approved. | decision-5 |
+| ~~**No browser end-to-end tests**~~ | **Closed.** A small smoke suite in `tests/Browser` runs in CI: main staff pages render, and the client portal's answer and upload flows work in a real browser. | n/a — resolved | decision-5, superseded by decision-13 |
 
 Items formerly listed as gaps that are **already closed** (not accepted risks): staff
 2FA is enforced; on-demand GDPR export/erasure exists under Data-subject requests above;

@@ -39,6 +39,7 @@ final class ReviewDocumentRequestRequest extends FormRequest
                     DocumentRequestStatus::Rejected->value,
                 ]),
             ],
+            'submission_version' => ['required', 'string'],
             'rejection_reason' => [
                 Rule::requiredIf($this->input('decision') === DocumentRequestStatus::Rejected->value),
                 'nullable',

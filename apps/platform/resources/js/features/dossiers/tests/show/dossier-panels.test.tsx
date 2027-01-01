@@ -62,6 +62,10 @@ vi.mock('@/features/portal/client-access-card', () => ({
     default: () => <div data-testid="access-card" />,
 }));
 
+vi.mock('@/features/portal/send-to-client-dialog', () => ({
+    default: () => <div data-testid="send-dialog" />,
+}));
+
 vi.mock('@/features/portal/portal-link-banner', () => ({
     default: () => <div data-testid="portal-link" />,
 }));
@@ -129,6 +133,7 @@ function renderPanels({
             dossier={dossier(overrides)}
             panel={panel}
             onSelectPanel={vi.fn()}
+            onDelivered={vi.fn()}
             accessGrantToken={null}
             accessGrantPortalUrl={accessGrantPortalUrl}
             hasFormItems
@@ -292,5 +297,22 @@ describe('DossierPanels', () => {
 
         expect(screen.getByTestId('portal-link')).toBeInTheDocument();
         expect(screen.getByTestId('access-card')).toBeInTheDocument();
+    });
+
+    it('leaves sending a draft to the next-step card', () => {
+        renderPanels({
+            panel: 'access',
+            status: 'draft',
+            has_outstanding_client_items: true,
+            review_summary: {
+                total: 1,
+                pending: 1,
+                submitted: 0,
+                accepted: 0,
+                rejected: 0,
+            },
+        });
+
+        expect(screen.queryByTestId('send-dialog')).not.toBeInTheDocument();
     });
 });

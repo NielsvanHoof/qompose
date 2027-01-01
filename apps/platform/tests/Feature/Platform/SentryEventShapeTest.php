@@ -8,6 +8,8 @@ use App\Shared\Observability\ObservabilityContext;
 use Illuminate\Support\Facades\Context;
 use Sentry\Breadcrumb;
 use Sentry\Event;
+use Sentry\Tracing\Span;
+use Sentry\Tracing\SpanContext;
 
 use function Pest\Laravel\get;
 
@@ -98,6 +100,31 @@ test('a portal magic-link token never reaches Sentry', function (): void {
         ->and($redacted->getBreadcrumbs()[0]->getMetadata()['url'])
         ->toBe('https://app.test/portal/access/[redacted]')
         ->and(json_encode($redacted->getRequest()).$redacted->getTransaction())->not->toContain($token);
+});
+
+test('a portal magic-link token never reaches Sentry through tracing', function (): void {
+    $token = str_repeat('a1B2c3D4', 8);
+    $path = "/portal/access/{$token}";
+
+    $span = new Span(SpanContext::make()->setDescription("GET {$path}")->setData(['url' => $path]));
+
+    $event = Event::createTransaction();
+    $event->setRequest([
+        'url' => 'https://app.test/portal',
+        'headers' => ['Referer' => ["https://app.test{$path}"]],
+    ]);
+    $event->setContext('trace', ['op' => 'http.server', 'data' => ['url' => $path, 'http.request.method' => 'GET']]);
+    $event->setSpans([$span]);
+
+    $redacted = RedactsPortalTokensFromEvents::redact($event);
+
+    expect($redacted->getContexts()['trace'])->toBe([
+        'op' => 'http.server',
+        'data' => ['url' => '/portal/access/[redacted]', 'http.request.method' => 'GET'],
+    ])
+        ->and($redacted->getRequest()['headers']['Referer'])->toBe(['https://app.test/portal/access/[redacted]'])
+        ->and($redacted->getSpans()[0]->getDescription())->toBe('GET /portal/access/[redacted]')
+        ->and($redacted->getSpans()[0]->getData('url'))->toBe('/portal/access/[redacted]');
 });
 
 test('redaction leaves ordinary workspace urls untouched', function (): void {

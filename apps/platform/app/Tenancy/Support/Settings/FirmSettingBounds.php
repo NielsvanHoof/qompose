@@ -23,6 +23,9 @@ use function min;
  */
 final class FirmSettingBounds
 {
+    /** The reminder rhythm a new firm starts with; it can clear or change it. */
+    public const int NEW_FIRM_REMINDER_INTERVAL_DAYS = 7;
+
     public static function twoFactorEnforcement(): TwoFactorEnforcementBound
     {
         return new TwoFactorEnforcementBound;
@@ -60,8 +63,9 @@ final class FirmSettingBounds
     }
 
     /**
-     * The one setting with no platform default: null means the firm has not set
-     * a house rhythm, not that it inherits one.
+     * The one setting with no platform default: null means the firm turned
+     * its house rhythm off, not that it inherits one. New firms are provisioned
+     * with NEW_FIRM_REMINDER_INTERVAL_DAYS.
      */
     public static function reminderIntervalDays(): IntegerBound
     {

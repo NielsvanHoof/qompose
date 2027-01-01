@@ -21,9 +21,9 @@ use RuntimeException;
 final class TenantAwareDatabaseConversationStore extends DatabaseConversationStore
 {
     #[Override]
-    public function storeConversation(?string $participantType, string|int|null $participantId, string $title): string
+    public function storeConversation(?string $participantType, string|int|null $participantId, string $title, ?string $id = null): string
     {
-        $conversationId = (string) Str::uuid7();
+        $conversationId = $id ?? (string) Str::uuid7();
 
         $this->table($this->conversationsTable())->insert([
             'id' => $conversationId,

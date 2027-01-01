@@ -4,13 +4,16 @@ import { useDebounceCallback } from 'usehooks-ts';
 import IndexQuerySelectFilter, {
     ALL_VALUE,
 } from '@/components/data/index-query/index-query-select-filter';
+import IndexQueryTabs from '@/components/data/index-query/index-query-tabs';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Collapsible,
     CollapsibleContent,
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import {
     Select,
     SelectContent,
@@ -22,6 +25,7 @@ import {
 import { useIndexQuery } from '@/hooks/use-index-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
 import type { IndexQueryConfig } from '@/types/pagination';
 
 const SEARCH_DEBOUNCE_MS = 500;
@@ -36,10 +40,13 @@ const SEARCH_MAX_LENGTH = 255;
 export default function IndexQueryToolbar({
     config,
     only,
+    compact = false,
 }: {
     config: IndexQueryConfig;
     /** Partial-reload keys for filter/sort visits (page-specific). */
     only?: string[];
+    /** Desktop: search and sort in one row, other filters behind a button. */
+    compact?: boolean;
 }) {
     const { t } = useTranslation();
     const isMobile = useIsMobile();
@@ -168,13 +175,50 @@ export default function IndexQueryToolbar({
         (filter) => filter.type === 'search',
     );
     const collapsibleFilters = config.filters.filter(
-        (filter) => filter !== primarySearch,
+        (filter) => filter !== primarySearch && filter.type !== 'tabs',
     );
+    const activeFilterCount = collapsibleFilters.filter((filter) =>
+        Boolean(filters[filter.key]),
+    ).length;
     const activeCollapsedCount =
-        collapsibleFilters.filter((filter) => Boolean(filters[filter.key]))
-            .length + (sort !== null && sort !== config.defaults.sort ? 1 : 0);
+        activeFilterCount +
+        (sort !== null && sort !== config.defaults.sort ? 1 : 0);
 
-    function renderFilter(filter: IndexQueryConfig['filters'][number]) {
+    function clearCollapsedFilters(): void {
+        const nextFilters: Record<string, string> = { ...filters };
+        const nextDrafts = { ...drafts };
+
+        for (const filter of collapsibleFilters) {
+            delete nextFilters[filter.key];
+
+            if (filter.type === 'search') {
+                nextDrafts[filter.key] = '';
+            }
+        }
+
+        debouncedApplySearchDrafts.cancel();
+        setDrafts(nextDrafts);
+        setFilters(nextFilters);
+    }
+
+    const tabs = config.filters
+        .filter((filter) => filter.type === 'tabs')
+        .map((filter) => (
+            <IndexQueryTabs
+                key={filter.key}
+                label={filter.label}
+                selectedKey={filters[filter.key] ?? ALL_VALUE}
+                options={filter.options ?? []}
+                onSelectionChange={(value) =>
+                    handleSelectChange(filter.key, value)
+                }
+            />
+        ));
+
+    function renderFilter(
+        filter: IndexQueryConfig['filters'][number],
+        hideLabel = false,
+    ) {
         if (filter.type === 'search') {
             return (
                 <div
@@ -183,7 +227,10 @@ export default function IndexQueryToolbar({
                 >
                     <label
                         htmlFor={`index-filter-${filter.key}`}
-                        className="text-muted-foreground text-xs font-medium"
+                        className={cn(
+                            'text-muted-foreground text-xs font-medium',
+                            hideLabel && 'sr-only',
+                        )}
                     >
                         {filter.label}
                     </label>
@@ -219,7 +266,12 @@ export default function IndexQueryToolbar({
     const sortControl =
         config.sorts.length > 0 ? (
             <div className="flex min-w-44 flex-col gap-1.5">
-                <span className="text-muted-foreground text-xs font-medium">
+                <span
+                    className={cn(
+                        'text-muted-foreground text-xs font-medium',
+                        compact && !isMobile && 'sr-only',
+                    )}
+                >
                     {t('Sort')}
                 </span>
                 <Select
@@ -268,6 +320,7 @@ export default function IndexQueryToolbar({
                 data-slot="index-query-toolbar"
                 className="flex flex-col gap-3"
             >
+                {tabs}
                 {truncationNotice}
                 {primarySearch ? renderFilter(primarySearch) : null}
 
@@ -293,7 +346,9 @@ export default function IndexQueryToolbar({
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                             <div className="flex flex-col gap-3 pt-3">
-                                {collapsibleFilters.map(renderFilter)}
+                                {collapsibleFilters.map((filter) =>
+                                    renderFilter(filter),
+                                )}
                                 {sortControl}
                             </div>
                         </CollapsibleContent>
@@ -303,11 +358,62 @@ export default function IndexQueryToolbar({
         );
     }
 
+    if (compact) {
+        return (
+            <div
+                data-slot="index-query-toolbar"
+                className="flex flex-col gap-3"
+            >
+                {tabs}
+                {truncationNotice}
+                <div className="flex items-end gap-2">
+                    {primarySearch ? renderFilter(primarySearch, true) : null}
+                    {collapsibleFilters.length > 0 ? (
+                        <PopoverTrigger>
+                            <Button variant="outline">
+                                <SlidersHorizontal aria-hidden />
+                                {t('Filters')}
+                                {/* An applied filter must stay visible while
+                                    its control is folded away. */}
+                                {activeFilterCount > 0 ? (
+                                    <Badge variant="secondary">
+                                        {activeFilterCount}
+                                    </Badge>
+                                ) : null}
+                            </Button>
+                            <Popover
+                                placement="bottom end"
+                                className="[&_[data-slot=select]]:w-full"
+                                aria-label={t('Filters')}
+                            >
+                                {collapsibleFilters.map((filter) =>
+                                    renderFilter(filter),
+                                )}
+                                {activeFilterCount > 0 ? (
+                                    <Button
+                                        variant="ghost"
+                                        onClick={clearCollapsedFilters}
+                                    >
+                                        {t('Clear filters')}
+                                    </Button>
+                                ) : null}
+                            </Popover>
+                        </PopoverTrigger>
+                    ) : null}
+                    {sortControl}
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div data-slot="index-query-toolbar" className="flex flex-col gap-3">
+            {tabs}
             {truncationNotice}
             <div className="flex flex-wrap items-end gap-3">
-                {config.filters.map(renderFilter)}
+                {config.filters
+                    .filter((filter) => filter.type !== 'tabs')
+                    .map((filter) => renderFilter(filter))}
                 {sortControl}
             </div>
         </div>

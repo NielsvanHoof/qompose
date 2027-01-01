@@ -110,6 +110,12 @@ Schedule::command('retention:prune-dossier-exports')
     ->onOneServer()
     ->withoutOverlapping(30);
 
+// Each archive is a full copy of one client's data, so it goes within the hour.
+Schedule::command('retention:prune-data-subject-exports')
+    ->hourly()
+    ->onOneServer()
+    ->withoutOverlapping(30);
+
 // Deletes across dossiers and object storage; the longest of the nightly set.
 Schedule::command('retention:purge-legal')
     ->daily()

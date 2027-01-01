@@ -22,7 +22,8 @@ use function count;
  * Allowed flow: pending/rejected/submitted → submitted → accepted|rejected.
  * Submitted → pending when the last multi-file upload is removed (reopenForSubmission).
  * Accepted items cannot be submitted again.
- * Portal submissions are locked while an item awaits review; staff may replace submitted uploads.
+ * An item stays open to changes until it is accepted, for clients as well as staff;
+ * ReviewDocumentRequestAction refuses a decision on an answer the reviewer has not seen.
  */
 final class DocumentRequestTransitions
 {
@@ -41,17 +42,6 @@ final class DocumentRequestTransitions
                 return false;
             }
 
-            // A request accepting multiple files stays open for further
-            // uploads while awaiting review, instead of locking after the
-            // first file like a single-file request does.
-            if (
-                $documentRequest->allowsMultipleUploads()
-                && $documentRequest->status === DocumentRequestStatus::Submitted
-            ) {
-                return true;
-            }
-
-            return $documentRequest->status->isAwaitingClient();
         }
 
         return $documentRequest->status->isAwaitingClient()

@@ -71,6 +71,10 @@ export type EditableDossierWithResponsibility = EditableDossier & {
 /** Client option for the create-dossier form. */
 export type DossierClientOption = App.Shared.Data.PersonOptionData;
 
+/** Template a new dossier can start from. */
+export type DossierTemplateChoice =
+    App.Questionnaires.Data.Templates.QuestionnaireTemplateChoiceData;
+
 export type ResponsibleStaffOption = App.Shared.Data.PersonOptionData;
 
 /** Re-exported so dossier surfaces can keep importing item rows from here. */

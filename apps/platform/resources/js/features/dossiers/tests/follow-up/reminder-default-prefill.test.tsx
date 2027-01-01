@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
 
@@ -18,8 +18,10 @@ function renderFields(defaultReminderIntervalDays: number | null) {
     );
 }
 
-function intervalInput(): HTMLInputElement {
-    return screen.getByLabelText('Automatic reminder cadence');
+function submittedInterval(container: HTMLElement): string | undefined {
+    return container.querySelector<HTMLInputElement>(
+        'input[name="reminder_interval_days"]',
+    )?.value;
 }
 
 /**
@@ -31,14 +33,40 @@ function intervalInput(): HTMLInputElement {
  */
 describe('DossierFollowUpFields reminder interval', () => {
     it("prefills the firm's rhythm when one is given", () => {
-        renderFields(7);
+        const { container } = renderFields(7);
 
-        expect(intervalInput().value).toBe('7');
+        expect(
+            screen.getByLabelText('Remind the client automatically'),
+        ).toBeChecked();
+        expect(submittedInterval(container)).toBe('7');
     });
 
-    it('stays empty when nothing is given, so reminders stay off', () => {
-        renderFields(null);
+    it('submits an empty interval when nothing is given, so reminders stay off', () => {
+        const { container } = renderFields(null);
 
-        expect(intervalInput().value).toBe('');
+        expect(
+            screen.getByLabelText('Remind the client automatically'),
+        ).not.toBeChecked();
+        expect(submittedInterval(container)).toBe('');
+    });
+
+    it('submits an empty interval once reminders are switched off', () => {
+        const { container } = renderFields(7);
+
+        fireEvent.click(
+            screen.getByLabelText('Remind the client automatically'),
+        );
+
+        expect(submittedInterval(container)).toBe('');
+    });
+
+    it('offers a weekly rhythm when reminders are switched on', () => {
+        const { container } = renderFields(null);
+
+        fireEvent.click(
+            screen.getByLabelText('Remind the client automatically'),
+        );
+
+        expect(submittedInterval(container)).toBe('7');
     });
 });

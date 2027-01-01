@@ -7,6 +7,7 @@ namespace App\ClientPortal\Actions\Outreach;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\ClientPortal\Notifications\Outreach\ClientPortalLinkInviteNotification;
 use App\ClientPortal\Queries\Access\FetchReachableDossiersQuery;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Support\Facades\Config;
@@ -38,9 +39,9 @@ final readonly class SendClientPortalLinkInviteAction
                     clientName: $client->name,
                     portalUrl: $portalUrl,
                     expiresAt: $grant->expires_at,
-                    firmName: $firmName,
+                    mail: ClientMail::from($firmName, $grant->createdBy),
                     waitingCount: $this->fetchReachableDossiers->handle($grant)->count(),
-                )->locale(app()->getLocale()),
+                )->locale($client->mailLocale(app()->getLocale())),
             );
     }
 }

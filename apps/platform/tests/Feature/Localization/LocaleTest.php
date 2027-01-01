@@ -324,7 +324,7 @@ test('portal guests switching language receive the dictionary for the new locale
         ->get(route('portal.show'))
         ->assertOk()
         ->assertJsonPath('props.locale', 'nl')
-        ->assertJsonPath('props.translations.Your answer', 'Jouw antwoord');
+        ->assertJsonPath('props.translations.Your answer', 'Uw antwoord');
 
     // And back again. The client drops the key it no longer sees, so it offers
     // only `translations.nl` here — were the old key carried alongside it, the

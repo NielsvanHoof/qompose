@@ -8,18 +8,9 @@ export type DossierWorkflowStage = (typeof STAGE_ORDER)[number];
  * English keys for dossier stage labels. Pass through `t()` for display.
  */
 export const STAGE_LABELS: Record<DossierWorkflowStage, string> = {
-    prepare: 'Build Form',
-    invite: 'Send Invite',
+    prepare: 'Build form',
+    invite: 'Send',
     review: 'Review',
-};
-
-/**
- * English keys for dossier stage hints. Pass through `t()` for display.
- */
-export const STAGE_HINTS: Record<DossierWorkflowStage, string> = {
-    prepare: 'Build the client form by dragging fields into place.',
-    invite: 'Send a portal link so the client can complete the form. Then continue to Review.',
-    review: 'Check submissions, approve or request changes, then complete the dossier.',
 };
 
 /**
@@ -32,16 +23,6 @@ export function dossierStageLabel(
     return t(STAGE_LABELS[stage]);
 }
 
-/**
- * Resolve a translated hint for a dossier stage.
- */
-export function dossierStageHint(
-    stage: DossierWorkflowStage,
-    t: (key: string) => string,
-): string {
-    return t(STAGE_HINTS[stage]);
-}
-
 export type DossierStageCompletionState = 'completed' | 'incomplete';
 
 /**
@@ -51,11 +32,8 @@ export function dossierStageCompletion(
     dossier: Dossier,
 ): Record<DossierWorkflowStage, DossierStageCompletionState> {
     const prepareDone = dossier.review_summary.total > 0;
-    // Invite is complete when portal access exists or the dossier already moved on.
-    const inviteDone =
-        dossier.access_grants.some((grant) => grant.is_valid) ||
-        dossier.status === 'in_review' ||
-        dossier.status === 'completed';
+    // Sending is what ends the draft; a link expiring later does not undo it.
+    const inviteDone = dossier.status !== 'draft';
     const reviewDone = dossier.status === 'completed';
 
     return {

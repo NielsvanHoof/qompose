@@ -3,7 +3,6 @@ import { Check, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
     dossierStageCompletion,
-    dossierStageHint,
     dossierStageLabel,
     STAGE_ORDER,
 } from '@/features/dossiers/stage/dossier-stage';
@@ -104,12 +103,6 @@ export default function DossierWorkflowLinks({
                     );
                 })}
             </ol>
-
-            {currentStage !== null ? (
-                <p className="text-muted-foreground mt-1.5 text-xs text-pretty">
-                    {dossierStageHint(currentStage, t)}
-                </p>
-            ) : null}
         </nav>
     );
 }

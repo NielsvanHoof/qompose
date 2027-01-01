@@ -44,6 +44,7 @@ final class DocumentRequestReviewController extends Controller
             $user,
             $decision,
             is_string($rejectionReason) ? $rejectionReason : null,
+            $request->string('submission_version')->toString(),
         );
 
         Toast::success($decision === DocumentRequestStatus::Accepted

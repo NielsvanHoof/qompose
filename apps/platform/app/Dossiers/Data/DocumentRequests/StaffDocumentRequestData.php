@@ -44,6 +44,8 @@ final class StaffDocumentRequestData extends Data
         /** Whether this field counts toward progress, review, and completion. */
         public readonly bool $isApplicable,
         public readonly array $uploadedDocuments,
+        /** Sent back with a review decision; null where files are not loaded. */
+        public readonly ?string $submissionVersion,
     ) {}
 
     /**
@@ -81,6 +83,9 @@ final class StaffDocumentRequestData extends Data
             isVisible: $isVisible,
             isApplicable: $isApplicable,
             uploadedDocuments: $uploadedDocuments,
+            submissionVersion: $documentRequest->relationLoaded('uploadedDocuments')
+                ? $documentRequest->submissionVersion()
+                : null,
         );
     }
 }

@@ -1,10 +1,6 @@
-/** Workspace dashboard metric counters plus weekly activity for trends. */
+/** Firm-wide queue counts. */
 export type WorkspaceDashboardMetrics =
     App.Reporting.Data.Dashboard.DashboardMetricsData;
-
-/** Recently updated dossiers, as sent by the dashboard controller. */
-export type DashboardRecentDossier =
-    App.Reporting.Data.Dashboard.DashboardRecentDossierData;
 
 /** The signed-in user's own queue — deferred, never cached. */
 export type DashboardMyWork = App.Reporting.Data.Dashboard.DashboardMyWorkData;
@@ -24,10 +20,6 @@ export type DashboardFollowUpItem =
 /** Failed and stuck background runs. */
 export type DashboardProcessingHealth =
     App.Reporting.Data.Dashboard.DashboardProcessingHealthData;
-
-/** One failed or stuck pipeline run. */
-export type DashboardPipelineFailure =
-    App.Reporting.Data.Dashboard.DashboardPipelineFailureData;
 
 /** One weekly bucket of documents received. */
 export type DashboardTrendPoint =

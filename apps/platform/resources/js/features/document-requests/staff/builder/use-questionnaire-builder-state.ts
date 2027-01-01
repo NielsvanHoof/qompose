@@ -27,7 +27,10 @@ function defaultConfiguration(
     type: QuestionnaireItemType,
 ): QuestionnaireItemConfiguration {
     if (!storesAnswerOptionIds(type)) {
-        return { is_required: true };
+        return {
+            is_required: true,
+            ...(type === 'file' ? { allow_multiple: true } : {}),
+        };
     }
 
     return {
@@ -58,6 +61,7 @@ function createDraftItem(
         answer_text: null,
         answer_boolean: null,
         answer_option_ids: null,
+        submission_version: null,
         answered_at: null,
         reviewed_at: null,
         reviewed_by_name: null,

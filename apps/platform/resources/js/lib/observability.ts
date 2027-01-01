@@ -113,9 +113,15 @@ export function initializeObservability(): void {
         ),
         tracePropagationTargets: SameOriginOnly,
         /*
-         * The v10 replacement for `send_default_pii`, which the PHP side still
-         * uses. Every category here is off by default in the SDK *except* the
-         * ones that matter most to us, hence spelling them all out:
+         * Keep transaction events. SDK v11 streams spans by default, and in that
+         * mode `beforeSendTransaction` silently never runs, so portal tokens
+         * would leave the page in span names and URLs.
+         */
+        traceLifecycle: 'static',
+        /*
+         * The replacement for `send_default_pii`, which the PHP side still
+         * uses. SDK v11 collects most categories unless told otherwise, hence
+         * spelling out the ones that matter most to us:
          *
          *  - `userInfo` would attach the client IP; stampPageContext sets a
          *    pseudonymous id instead, which is enough to tell one affected user

@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { toast } from 'sonner';
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import DocumentRequestReviewController from '@/actions/App/Dossiers/Http/Controllers/DocumentRequests/DocumentRequestReviewController';
@@ -138,22 +139,28 @@ function ReviewGroup({
         !notApplicable && bulkApproveEnabled && canReview && items.length > 0;
 
     const approveOne = useCallback(
-        (documentRequestId: number): Promise<void> => {
+        (documentRequest: DocumentRequest): Promise<boolean> => {
             const url = DocumentRequestReviewController.store.url({
                 tenant: currentWorkspace,
                 dossier: dossierId,
-                documentRequest: documentRequestId,
+                documentRequest: documentRequest.id,
             });
 
-            return new Promise((resolve, reject) => {
+            return new Promise((resolve) => {
                 router.post(
                     url,
-                    { decision: 'accepted' },
+                    {
+                        decision: 'accepted',
+                        submission_version: documentRequest.submission_version,
+                    },
                     {
                         ...inlineActionOptions,
                         preserveScroll: true,
-                        onSuccess: () => resolve(),
-                        onError: () => reject(new Error('Approve failed')),
+                        onSuccess: () => resolve(true),
+                        onError: (errors) => {
+                            toast.error(Object.values(errors)[0]);
+                            resolve(false);
+                        },
                     },
                 );
             });
@@ -169,14 +176,18 @@ function ReviewGroup({
         setBulkProcessing(true);
 
         try {
-            for (const id of selectedIds) {
-                await approveOne(id);
+            const refused = new Set<number>();
+
+            for (const item of items) {
+                if (selectedIds.has(item.id) && !(await approveOne(item))) {
+                    refused.add(item.id);
+                }
             }
-            setSelectedIds(new Set());
+            setSelectedIds(refused);
         } finally {
             setBulkProcessing(false);
         }
-    }, [approveOne, selectedIds]);
+    }, [approveOne, items, selectedIds]);
 
     useEffect(() => {
         if (!showBulk) {
@@ -211,7 +222,7 @@ function ReviewGroup({
             }
 
             event.preventDefault();
-            void approveOne(readyItem.id);
+            void approveOne(readyItem);
         }
 
         window.addEventListener('keydown', handleKeyDown);

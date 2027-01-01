@@ -10,6 +10,8 @@ use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\UploadedDocument;
 use App\Tenancy\Models\Tenant;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Scout\Jobs\MakeSearchable;
 
 covers(UploadedDocumentProcessingTransitions::class, FlattenExtractedTextForSearch::class);
 
@@ -116,3 +118,20 @@ test('to searchable embedding contains overview and not identifiers', function (
         ->and($source)->not->toContain('NL18')
         ->and($source)->not->toContain('123456789');
 });
+
+test('only changes to indexed content reach the search index', function (array $changes, int $indexed): void {
+    ['document' => $document] = createCompletedSearchDocument(salaryExtractionJson());
+
+    Queue::fake();
+    config()->set('scout.queue', true);
+
+    // Refetched: a model created in this request always counts as changed.
+    UploadedDocument::query()->findOrFail($document->id)->update($changes);
+
+    Queue::assertPushed(MakeSearchable::class, $indexed);
+})->with([
+    'a review' => [['reviewed_at' => '2026-07-15 12:00:00', 'rejection_reason' => 'Unreadable'], 0],
+    'a scan verdict' => [['malware_scanned_at' => '2026-07-15 12:00:00'], 0],
+    'a new filename' => [['original_filename' => 'renamed.pdf'], 1],
+    'new text' => [['searchable_text' => 'Updated text'], 1],
+]);

@@ -7,18 +7,13 @@ namespace App\Platform\Http\Requests\DataSubject;
 use App\Shared\Http\Requests\Concerns\LocalizesValidationAttributes;
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Authorized in the controller against the bound request model, which the
+ * policy needs in order to check the request is still open.
+ */
 final class RefuseDataSubjectRequestRequest extends FormRequest
 {
     use LocalizesValidationAttributes;
-
-    /**
-     * Authorized in the controller against the bound request model, which the
-     * policy needs in order to check the request is still open.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
 
     /**
      * @return array<string, mixed>

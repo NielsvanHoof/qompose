@@ -91,8 +91,10 @@ final readonly class SubmitPortalUploadAction
                     ],
                 );
 
-                // Toast workspace staff when this was the last outstanding item.
-                $this->notifyWorkspaceIfQuestionnaireComplete->handle($dossier);
+                // Adding or replacing a file afterwards is not finishing again.
+                if ($lockedDocumentRequest->wasChanged('status')) {
+                    $this->notifyWorkspaceIfQuestionnaireComplete->handle($dossier);
+                }
             },
             SubmissionContext::Portal,
         );

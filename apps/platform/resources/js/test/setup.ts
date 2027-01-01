@@ -31,6 +31,22 @@ if (typeof window !== 'undefined') {
      */
     const OBSERVED_SIZE = { width: 640, height: 320 } as const;
 
+    // recharts takes its size from clientWidth/clientHeight and uses the observer
+    // only as a signal to re-measure. jsdom reports 0 for both.
+    for (const [property, size] of [
+        ['clientWidth', OBSERVED_SIZE.width],
+        ['clientHeight', OBSERVED_SIZE.height],
+    ] as const) {
+        Object.defineProperty(HTMLElement.prototype, property, {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains('recharts-responsive-container')
+                    ? size
+                    : 0;
+            },
+        });
+    }
+
     if (!('ResizeObserver' in window)) {
         Object.defineProperty(window, 'ResizeObserver', {
             writable: true,

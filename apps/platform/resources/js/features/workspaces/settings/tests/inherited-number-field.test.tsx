@@ -100,7 +100,7 @@ describe('InheritedNumberField', () => {
         );
 
         expect(
-            screen.getByText(/Leave empty for no default/),
+            screen.getByText(/Leave empty to turn this off for new dossiers/),
         ).toBeInTheDocument();
     });
 });

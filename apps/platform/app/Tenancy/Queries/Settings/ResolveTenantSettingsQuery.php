@@ -26,13 +26,14 @@ use App\Tenancy\Support\Settings\TenantSettingsCache;
 final readonly class ResolveTenantSettingsQuery
 {
     /**
-     * @var array<string, bool>
+     * @var array<string, bool|int>
      */
     private const array DEFAULTS = [
         'ai_document_overview_enabled' => true,
         'ai_checklist_draft_enabled' => true,
         'ai_reminder_draft_enabled' => true,
         'ai_document_search_enabled' => true,
+        'default_reminder_interval_days' => FirmSettingBounds::NEW_FIRM_REMINDER_INTERVAL_DAYS,
     ];
 
     public function handle(?Tenant $tenant = null): TenantSettingsData

@@ -127,7 +127,7 @@ describe('document request', function (): void {
             ->toThrow(ValidationException::class, 'Explain what the client needs to correct.');
     });
 
-    test('a submitted upload can be replaced by staff but not from the portal', function (): void {
+    test('a submitted upload can be replaced until it is approved, by staff and client alike', function (): void {
         $reviewer = User::factory()->create();
         $documentRequest = DocumentRequest::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -141,19 +141,19 @@ describe('document request', function (): void {
         expect($documentRequest->status)->toBe(DocumentRequestStatus::Submitted)
             ->and($documentRequest->answered_at)->toBeInstanceOf(CarbonInterface::class)
             ->and($this->documentRequestTransitions->canSubmit($documentRequest, SubmissionContext::Portal, $this->dossier))
-            ->toBeFalse()
-            ->and(fn () => $this->documentRequestTransitions->submitUpload(
-                $documentRequest,
-                SubmissionContext::Portal,
-            ))
-            ->toThrow(ValidationException::class, 'This item cannot be submitted from the client portal in its current state.');
+            ->toBeTrue();
 
         $this->documentRequestTransitions->accept($documentRequest, $reviewer);
 
         expect(fn () => $this->documentRequestTransitions->submitUpload(
             $documentRequest,
-            SubmissionContext::Staff,
+            SubmissionContext::Portal,
         ))
+            ->toThrow(ValidationException::class, 'This item cannot be submitted from the client portal in its current state.')
+            ->and(fn () => $this->documentRequestTransitions->submitUpload(
+                $documentRequest,
+                SubmissionContext::Staff,
+            ))
             ->toThrow(ValidationException::class, 'An approved item cannot be submitted again.');
     });
 

@@ -198,6 +198,7 @@ final readonly class GenerateDataSubjectExportAction
                     'id' => $client->id,
                     'name' => $client->name,
                     'email' => $client->email,
+                    'language' => $client->locale?->value,
                     'created_at' => $client->created_at?->toIso8601String(),
                     'archived_at' => $client->deleted_at?->toIso8601String(),
                 ],

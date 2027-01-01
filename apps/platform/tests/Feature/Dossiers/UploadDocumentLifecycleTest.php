@@ -7,6 +7,7 @@ use App\DocumentProcessing\Jobs\Ocr\ProcessUploadedDocumentJob;
 use App\Dossiers\Actions\Builder\DeleteDocumentRequestAction;
 use App\Dossiers\Actions\UploadedDocuments\UploadDocumentForRequestAction;
 use App\Dossiers\Enums\DocumentRequestStatus;
+use App\Dossiers\Enums\MalwareScanStatus;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\UploadedDocument;
@@ -49,6 +50,34 @@ test('replacing an upload commits new metadata before deleting the old file', fu
         fn (ProcessUploadedDocumentJob $job): bool => $job->expectedPath === $replacement->path
             && $job->queue === 'ocr',
     );
+});
+
+test('replacing an upload drops the previous scan verdict and thumbnail', function (): void {
+    $documentRequest = createDocumentRequestForUploadLifecycleTest();
+    $upload = resolve(UploadDocumentForRequestAction::class);
+
+    $original = $upload->handle(
+        $documentRequest,
+        stagedUpload($documentRequest->tenant_id, 'original.pdf', 'application/pdf', 100 * 1024),
+    );
+    $thumbnailPath = 'thumbnails/original.jpg';
+    Storage::disk('local')->put($thumbnailPath, 'jpeg-bytes');
+    $original->recordScanVerdict(MalwareScanStatus::NoThreatsFound, now()->toImmutable(), $thumbnailPath);
+    $original->save();
+
+    $replacement = $upload->handle(
+        $documentRequest,
+        stagedUpload($documentRequest->tenant_id, 'replacement.pdf', 'application/pdf', 120 * 1024),
+    )->refresh();
+
+    expect($replacement->id)->toBe($original->id)
+        ->and($replacement->malware_scan_status)->toBeNull()
+        ->and($replacement->malware_scanned_at)->toBeNull()
+        ->and($replacement->thumbnail_path)->toBeNull();
+
+    Storage::disk('local')
+        ->assertMissing($thumbnailPath)
+        ->assertExists($replacement->path);
 });
 
 test('a failed replacement keeps the previous database record and file', function (): void {
@@ -160,5 +189,6 @@ function createDocumentRequestForUploadLifecycleTest(): DocumentRequest
         'tenant_id' => $tenant->id,
         'dossier_id' => $dossier->id,
         'status' => DocumentRequestStatus::Pending,
+        'configuration' => ['is_required' => true, 'allow_multiple' => false],
     ]);
 }

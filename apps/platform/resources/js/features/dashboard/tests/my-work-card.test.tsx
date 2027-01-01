@@ -10,7 +10,10 @@ vi.mock('@/hooks/use-translation', () => mockUseTranslation());
 
 vi.mock('@inertiajs/react', () => ({
     usePage: () =>
-        mockInertiaPage({ current_firm: { slug: 'acme', name: 'Acme' } }),
+        mockInertiaPage({
+            auth: { user: { id: 5 } },
+            current_firm: { slug: 'acme', name: 'Acme' },
+        }),
     Link: ({
         href,
         children,
@@ -49,8 +52,6 @@ function agendaItem(
 function myWork(overrides: Partial<DashboardMyWork> = {}): DashboardMyWork {
     return {
         assigned_open: 0,
-        due_this_week: 0,
-        overdue: 0,
         awaiting_my_review: 0,
         agenda: [],
         ...overrides,
@@ -58,25 +59,42 @@ function myWork(overrides: Partial<DashboardMyWork> = {}): DashboardMyWork {
 }
 
 describe('MyWorkCard', () => {
-    it('invites the user to be assigned work when they have none', () => {
+    it('says so when nothing is assigned, without a link to an empty list', () => {
         render(<MyWorkCard myWork={myWork()} />);
 
         expect(
             screen.getByText('Nothing is assigned to you right now.'),
         ).toBeInTheDocument();
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('opens the submissions waiting for this user only', () => {
+        render(
+            <MyWorkCard
+                myWork={myWork({ assigned_open: 2, awaiting_my_review: 1 })}
+            />,
+        );
+
+        const href = screen
+            .getByRole('link', { name: /Awaiting your review/ })
+            .getAttribute('href');
+
+        expect(href).toContain('queue%5D=needs_review');
+        expect(href).toContain('responsible%5D=5');
         expect(
-            screen.getByText(
-                "No dossiers assigned to you yet. When you're set as responsible, they'll show up here.",
-            ),
+            screen.getByText('Nothing of yours is due in the next 7 days.'),
         ).toBeInTheDocument();
     });
 
-    it('always shows the three counters, including at zero', () => {
-        render(<MyWorkCard myWork={myWork()} />);
+    it('links to the open dossiers assigned to this user', () => {
+        render(<MyWorkCard myWork={myWork({ assigned_open: 4 })} />);
 
-        expect(screen.getByText('Assigned to you')).toBeInTheDocument();
-        expect(screen.getByText('Awaiting your review')).toBeInTheDocument();
-        expect(screen.getByText('Overdue')).toBeInTheDocument();
+        const href = screen
+            .getByRole('link', { name: 'View all (4)' })
+            .getAttribute('href');
+
+        expect(href).toContain('queue%5D=open');
+        expect(href).toContain('responsible%5D=5');
     });
 
     it('lists the agenda when the user has dated work', () => {

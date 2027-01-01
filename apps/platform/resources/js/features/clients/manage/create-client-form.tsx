@@ -5,12 +5,13 @@ import { Button, LinkButton } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import ClientLanguageField from '@/features/clients/manage/client-language-field';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import { index as clientIndex } from '@/routes/workspaces/clients';
 
 /**
- * Form to create a new client (name + email).
+ * Form to create a new client.
  */
 export default function CreateClientForm() {
     const currentWorkspace = useCurrentWorkspace();
@@ -48,6 +49,8 @@ export default function CreateClientForm() {
                         />
                         <InputError message={errors.email} />
                     </Field>
+
+                    <ClientLanguageField error={errors.locale} />
 
                     <Field orientation="horizontal" className="gap-3">
                         <Button type="submit" isDisabled={processing}>

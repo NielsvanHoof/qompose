@@ -62,7 +62,13 @@ test('an interval chosen on the dossier wins over the firm default', function ()
     expect(Dossier::query()->sole()->reminder_interval_days)->toBe(3);
 });
 
-test('a firm that has set no default leaves the interval empty', function (): void {
+test('a new firm reminds clients weekly without anyone setting it up', function (): void {
+    createDossierForReminderDefaultTest();
+
+    expect(Dossier::query()->sole()->reminder_interval_days)->toBe(7);
+});
+
+test('a firm that has cleared its default leaves the interval empty', function (): void {
     setFirmReminderDefaultForTest(null);
 
     createDossierForReminderDefaultTest();

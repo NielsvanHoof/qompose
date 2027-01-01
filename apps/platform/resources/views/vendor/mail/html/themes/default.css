@@ -141,6 +141,12 @@ img {
     vertical-align: middle;
 }
 
+.firm-name {
+    color: #1d2129;
+    font-size: 19px;
+    font-weight: bold;
+}
+
 /* Body */
 
 .body {

@@ -94,7 +94,7 @@ export default function TemplateIndex({
                                 )}
                                 templates={systemTemplates}
                                 canManage={canManage}
-                                empty={t('No system templates seeded yet.')}
+                                empty={t('No system templates are available.')}
                             />
                         </TabsContent>
 

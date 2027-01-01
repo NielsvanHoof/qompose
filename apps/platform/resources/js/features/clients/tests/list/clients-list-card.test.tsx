@@ -1,16 +1,21 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { ClientSummary } from '@/features/clients/types';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 import type { Paginated } from '@/types/pagination';
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
 
+const page = vi.hoisted(() => ({ filters: {} as Record<string, string> }));
+
 vi.mock('@inertiajs/react', () => ({
     usePage: () =>
-        mockInertiaPage({ current_firm: { name: 'Acme', slug: 'acme' } }),
+        mockInertiaPage({
+            current_firm: { name: 'Acme', slug: 'acme' },
+            filters: page.filters,
+        }),
     Link: ({
         children,
         href,
@@ -53,14 +58,7 @@ const clients = paginate([
     client(3, 'Linus', 0),
 ]);
 
-/**
- * The bulk toolbar, scoped by its "N selected" label.
- *
- * Needed because the bulk archive button and every per-row archive button expose
- * the same accessible name, "Archive". A sighted user tells them apart by position;
- * a screen-reader user hears the same label N+1 times with nothing to distinguish
- * them. Worth fixing in the UI rather than only working around here.
- */
+/** The bulk toolbar, scoped by its "N selected" label. */
 function bulkToolbar(): HTMLElement {
     const label =
         screen.queryByText('1 selected') ?? screen.getByText(/\d+ selected/);
@@ -74,6 +72,10 @@ function bulkToolbar(): HTMLElement {
 }
 
 describe('ClientsListCard', () => {
+    beforeEach(() => {
+        page.filters = {};
+    });
+
     it('offers no archive control to a viewer who cannot manage clients', () => {
         render(<ClientsListCard clients={clients} />);
 
@@ -89,15 +91,25 @@ describe('ClientsListCard', () => {
         expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     });
 
-    it('offers per-row archive to a manager', () => {
+    it('keeps archiving a client behind its row menu', async () => {
+        const user = userEvent.setup();
+
         render(<ClientsListCard clients={clients} canManage />);
 
         expect(
-            screen.getByRole('columnheader', { name: 'Actions' }),
-        ).toBeInTheDocument();
-        expect(screen.getAllByRole('button', { name: 'Archive' })).toHaveLength(
-            3,
+            screen.queryByRole('button', { name: 'Archive' }),
+        ).not.toBeInTheDocument();
+
+        await user.click(
+            screen.getByRole('button', { name: 'Actions for Grace' }),
         );
+        await user.click(
+            await screen.findByRole('menuitem', { name: 'Archive client' }),
+        );
+
+        expect(
+            await screen.findByRole('alertdialog', { name: 'Archive Grace?' }),
+        ).toBeInTheDocument();
     });
 
     it('sums dossiers across the selection so the cascade warning is honest', async () => {
@@ -117,10 +129,6 @@ describe('ClientsListCard', () => {
         // Ada 2 + Grace 3 + Linus 0 = 5. The bulk button only shows the plural
         // "their :count dossiers" copy when the sum is above zero, so a broken
         // reduce would silently drop the cascade warning entirely.
-        //
-        // Scoped to the toolbar because the bulk control and the per-row controls
-        // share the accessible name "Archive" — see the note in this file's sibling
-        // test for why that is worth knowing.
         await user.click(
             within(bulkToolbar()).getByRole('button', { name: 'Archive' }),
         );
@@ -164,8 +172,17 @@ describe('ClientsListCard', () => {
     it('invites the first client when the list is empty', () => {
         render(<ClientsListCard clients={paginate([])} canManage />);
 
+        expect(screen.getByText('No clients yet')).toBeInTheDocument();
+    });
+
+    it('does not claim there are no clients when a search finds none', () => {
+        page.filters = { q: 'zzz' };
+
+        render(<ClientsListCard clients={paginate([])} canManage />);
+
+        expect(screen.queryByText('No clients yet')).not.toBeInTheDocument();
         expect(
-            screen.getByText('Add your first client to create a dossier.'),
+            screen.getByText('Nothing matches your search or filters'),
         ).toBeInTheDocument();
     });
 

@@ -321,6 +321,7 @@ declare namespace App {
                     readonly is_visible: boolean;
                     readonly is_applicable: boolean;
                     readonly uploaded_documents: App.Dossiers.Data.UploadedDocuments.StaffUploadedDocumentData[];
+                    readonly submission_version: string | null;
                 };
                 export type StaffDocumentRequestRowsData = {
                     readonly rows: App.Dossiers.Data.DocumentRequests.StaffDocumentRequestData[];
@@ -635,6 +636,11 @@ declare namespace App {
                 };
             }
             namespace Templates {
+                export type QuestionnaireTemplateChoiceData = {
+                    readonly id: number;
+                    readonly name: string;
+                    readonly items_count: number;
+                };
                 export type QuestionnaireTemplateItemData = {
                     readonly id: number;
                     readonly type: App.Questionnaires.Enums.QuestionnaireItemType;
@@ -768,6 +774,8 @@ declare namespace App {
                     readonly client_name: string;
                     readonly since: string | null;
                     readonly days: number | null;
+                    readonly can_remind: boolean;
+                    readonly contacted_today: boolean;
                 };
                 export type DashboardFollowUpSignalsData = {
                     readonly never_opened: App.Reporting.Data.Dashboard.DashboardFollowUpItemData[];
@@ -776,52 +784,20 @@ declare namespace App {
                     readonly total_count: number;
                 };
                 export type DashboardMetricsData = {
-                    readonly clients: number;
                     readonly open_dossiers: number;
                     readonly needs_review: number;
                     readonly awaiting_client: number;
                     readonly overdue: number;
-                    readonly in_review: number;
-                    readonly submitted_document_requests: number;
-                    readonly outstanding_document_requests: number;
-                    readonly open_dossiers_this_week: number;
-                    readonly open_dossiers_last_week: number;
-                    readonly needs_review_this_week: number;
-                    readonly needs_review_last_week: number;
-                    readonly awaiting_client_this_week: number;
-                    readonly awaiting_client_last_week: number;
                     readonly weekly_throughput: App.Reporting.Data.Dashboard.DashboardTrendPointData[];
                 };
                 export type DashboardMyWorkData = {
                     readonly assigned_open: number;
-                    readonly due_this_week: number;
-                    readonly overdue: number;
                     readonly awaiting_my_review: number;
                     readonly agenda: App.Reporting.Data.Dashboard.DashboardAgendaItemData[];
-                };
-                export type DashboardPipelineFailureData = {
-                    readonly id: number;
-                    readonly type: App.Pipelines.Enums.PipelineType;
-                    readonly status: App.Pipelines.Enums.PipelineStatus;
-                    readonly error_message: string | null;
-                    readonly last_activity_at: string | null;
-                    readonly is_retryable: boolean;
-                    readonly subject: App.Pipelines.Data.PipelineSubjectData;
                 };
                 export type DashboardProcessingHealthData = {
                     readonly failed: number;
                     readonly stuck: number;
-                    readonly recent: App.Reporting.Data.Dashboard.DashboardPipelineFailureData[];
-                };
-                export type DashboardRecentDossierData = {
-                    readonly id: number;
-                    readonly title: string;
-                    readonly reference: string | null;
-                    readonly status: App.Dossiers.Enums.DossierStatus;
-                    readonly client_name: string;
-                    readonly due_date: string | null;
-                    readonly responsible_name: string | null;
-                    readonly updated_at: string;
                 };
                 export type DashboardTrendPointData = {
                     readonly week_start: string;

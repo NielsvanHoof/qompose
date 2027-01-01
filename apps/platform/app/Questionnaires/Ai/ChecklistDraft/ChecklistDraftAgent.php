@@ -12,13 +12,13 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Promptable;
 
-final readonly class ChecklistDraftAgent implements Agent, HasStructuredOutput
+final class ChecklistDraftAgent implements Agent, HasStructuredOutput
 {
     use Promptable;
     use ResolvesConfiguredModel;
 
     public function __construct(
-        private string $languageLabel,
+        private readonly string $languageLabel,
     ) {}
 
     public function instructions(): string

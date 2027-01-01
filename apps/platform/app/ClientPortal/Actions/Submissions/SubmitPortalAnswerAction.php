@@ -7,11 +7,13 @@ namespace App\ClientPortal\Actions\Submissions;
 use App\Audit\Actions\LogAuditActivityAction;
 use App\Audit\Enums\AuditEvent;
 use App\ClientPortal\Actions\Outreach\NotifyWorkspaceIfQuestionnaireCompleteAction;
+use App\ClientPortal\Actions\Outreach\ResumeDossierRemindersAction;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\ClientPortal\Queries\Access\FetchReachableDossiersQuery;
 use App\Dossiers\Actions\DocumentRequests\SubmitQuestionnaireAnswerAction;
 use App\Dossiers\Enums\SubmissionContext;
 use App\Dossiers\Models\DocumentRequest;
+use App\Dossiers\Queries\Lifecycle\DossierHasOutstandingClientItemsQuery;
 use App\Dossiers\Support\DossierLocks;
 use App\Dossiers\Transitions\Lifecycle\DossierTransitions;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -24,6 +26,8 @@ final readonly class SubmitPortalAnswerAction
         private LogAuditActivityAction $logAuditActivity,
         private DossierTransitions $dossierTransitions,
         private NotifyWorkspaceIfQuestionnaireCompleteAction $notifyWorkspaceIfQuestionnaireComplete,
+        private DossierHasOutstandingClientItemsQuery $dossierHasOutstandingClientItems,
+        private ResumeDossierRemindersAction $resumeDossierReminders,
         private DossierLocks $dossierLocks,
         private FetchReachableDossiersQuery $fetchReachableDossiers,
     ) {}
@@ -64,6 +68,9 @@ final readonly class SubmitPortalAnswerAction
                 );
             }
 
+            $isFirstSubmission = $lockedDocumentRequest->status->isAwaitingClient();
+            $wasOutstanding = $this->dossierHasOutstandingClientItems->handle($dossier);
+
             $submittedDocumentRequest = $this->submitQuestionnaireAnswer->handle(
                 $lockedDocumentRequest,
                 $answerText,
@@ -86,8 +93,12 @@ final readonly class SubmitPortalAnswerAction
                 ],
             );
 
-            // Toast workspace staff when this was the last outstanding item.
-            $this->notifyWorkspaceIfQuestionnaireComplete->handle($dossier);
+            // Changing an answer afterwards is not finishing the questionnaire again.
+            if ($isFirstSubmission || $wasOutstanding) {
+                $this->notifyWorkspaceIfQuestionnaireComplete->handle($dossier);
+            }
+
+            $this->resumeDossierReminders->handle($dossier);
 
             return $submittedDocumentRequest;
         });

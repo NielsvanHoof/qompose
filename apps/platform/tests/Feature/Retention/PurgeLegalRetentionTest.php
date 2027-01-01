@@ -11,7 +11,10 @@ use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\UploadedDocument;
 use App\Platform\Actions\Retention\PurgeExpiredDossierAction;
+use App\Platform\Models\PendingFileDeletion;
 use App\Tenancy\Models\Tenant;
+use App\Tenancy\TenantContext;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -298,3 +301,75 @@ test('a legal purge removes rendered thumbnails along with the documents', funct
     expect(Storage::disk('local')->exists($uploadedDocument->path))->toBeFalse()
         ->and(Storage::disk('local')->exists($thumbnailPath))->toBeFalse();
 });
+
+test('a file storage fails to delete is kept on record and removed by the next purge', function (): void {
+    ['tenant' => $tenant] = provisionWorkspace();
+    $uploadedDocument = expiredDossierDocument($tenant, 'uploads/unlucky.pdf');
+    $storage = Storage::disk('local');
+
+    Exceptions::fake();
+    $broken = Mockery::mock(Filesystem::class);
+    $broken->shouldReceive('delete')->andThrow(new RuntimeException('S3 503'));
+    Storage::set('local', $broken);
+
+    $this->artisan('retention:purge-legal')->assertFailed();
+
+    $pending = PendingFileDeletion::queryWithoutTenantScope()->sole();
+
+    expect($pending->path)->toBe('uploads/unlucky.pdf')
+        ->and($pending->tenant_id)->toBe($tenant->id)
+        ->and(UploadedDocument::queryWithoutTenantScope()->find($uploadedDocument->id))->toBeNull()
+        ->and($storage->exists('uploads/unlucky.pdf'))->toBeTrue();
+    Exceptions::assertReported(RuntimeException::class);
+
+    Storage::set('local', $storage);
+
+    $this->artisan('retention:purge-legal')->assertSuccessful();
+
+    expect($storage->exists('uploads/unlucky.pdf'))->toBeFalse()
+        ->and(PendingFileDeletion::queryWithoutTenantScope()->toBase()->exists())->toBeFalse();
+});
+
+test('one failing dossier does not stop the purge for other firms', function (): void {
+    ['tenant' => $first] = provisionWorkspace('First Firm');
+    $failing = expiredDossierDocument($first, 'uploads/first.pdf');
+    ['tenant' => $second] = provisionWorkspace('Second Firm');
+    $other = expiredDossierDocument($second, 'uploads/second.pdf');
+
+    Exceptions::fake();
+    Dossier::forceDeleting(function (Dossier $dossier) use ($first): void {
+        throw_if($dossier->tenant_id === $first->id, RuntimeException::class, 'forced purge failure');
+    });
+
+    $this->artisan('retention:purge-legal')->assertFailed();
+
+    expect(UploadedDocument::queryWithoutTenantScope()->find($failing->id))->not->toBeNull()
+        ->and(UploadedDocument::queryWithoutTenantScope()->find($other->id))->toBeNull()
+        ->and(PendingFileDeletion::queryWithoutTenantScope()->toBase()->exists())->toBeFalse();
+    Storage::disk('local')->assertExists('uploads/first.pdf')->assertMissing('uploads/second.pdf');
+});
+
+function expiredDossierDocument(Tenant $tenant, string $path): UploadedDocument
+{
+    return resolve(TenantContext::class)->runForTenant($tenant, function () use ($tenant, $path): UploadedDocument {
+        $dossier = Dossier::factory()->create([
+            'tenant_id' => $tenant->id,
+            'client_id' => Client::factory()->create(['tenant_id' => $tenant->id])->id,
+        ]);
+        $uploadedDocument = UploadedDocument::factory()->create([
+            'tenant_id' => $tenant->id,
+            'document_request_id' => DocumentRequest::factory()->create([
+                'tenant_id' => $tenant->id,
+                'dossier_id' => $dossier->id,
+            ])->id,
+            'disk' => 'local',
+            'path' => $path,
+        ]);
+        Storage::disk('local')->put($path, 'content');
+
+        $dossier->delete();
+        $dossier->forceFill(['deleted_at' => now()->subDays(1096)])->saveQuietly();
+
+        return $uploadedDocument;
+    });
+}

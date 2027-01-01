@@ -89,6 +89,16 @@ export default function DocumentRequestReview({
         documentRequest: documentRequest.id,
     };
 
+    // Proves the decision is about the answer on screen: the client can still
+    // change it while it is being reviewed.
+    const submissionVersion = (
+        <input
+            type="hidden"
+            name="submission_version"
+            value={documentRequest.submission_version ?? ''}
+        />
+    );
+
     return (
         <div className="bg-muted/20 flex flex-wrap items-center gap-2 rounded-md border px-3 py-3">
             <p className="text-muted-foreground mr-auto text-sm">
@@ -99,9 +109,14 @@ export default function DocumentRequestReview({
                 {...DocumentRequestReviewController.store.form(routeParameters)}
                 options={inlineActionOptions}
             >
-                {({ processing }) => (
+                {({ errors, processing }) => (
                     <>
                         <input type="hidden" name="decision" value="accepted" />
+                        {submissionVersion}
+                        <InputError
+                            className="mb-2"
+                            message={errors.submission_version}
+                        />
                         <Button type="submit" size="sm" isDisabled={processing}>
                             <Check aria-hidden="true" />
                             {t('Approve')}
@@ -137,6 +152,10 @@ export default function DocumentRequestReview({
                                     type="hidden"
                                     name="decision"
                                     value="rejected"
+                                />
+                                {submissionVersion}
+                                <InputError
+                                    message={errors.submission_version}
                                 />
                                 <FieldGroup className="gap-4">
                                     <Field

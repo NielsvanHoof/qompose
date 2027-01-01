@@ -68,7 +68,7 @@ final class FetchMediaLibraryDocumentsQuery extends PaginatedIndexQuery
                         ['value' => 'pending', 'label' => __('Pending')],
                         ['value' => 'submitted', 'label' => __('Submitted')],
                         ['value' => 'accepted', 'label' => __('Approved')],
-                        ['value' => 'rejected', 'label' => __('Rejected')],
+                        ['value' => 'rejected', 'label' => __('Changes requested')],
                     ],
                 ],
             ],

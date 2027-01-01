@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import ClientPortalAnswerController from '@/actions/App/ClientPortal/Http/Controllers/Submissions/ClientPortalAnswerController';
 import InputError from '@/components/primitives/input-error';
 import { Button } from '@/components/ui/button';
@@ -20,14 +20,45 @@ import { inlineActionOptions } from '@/lib/inline-action-options';
 
 const DatePicker = lazy(() => import('@/components/forms/date-picker'));
 
+type PortalAnswerProps = {
+    documentRequest: PortalDocumentRequest;
+    /** Runs once the server has stored the answer. */
+    onSaved?: () => void;
+};
+
+function SubmitAnswerButton({
+    documentRequest,
+    processing,
+    isDisabled = false,
+}: {
+    documentRequest: PortalDocumentRequest;
+    processing: boolean;
+    isDisabled?: boolean;
+}) {
+    const { t } = useTranslation();
+
+    return (
+        <Button
+            type="submit"
+            isDisabled={processing || isDisabled}
+            className="w-full sm:w-auto"
+        >
+            {processing
+                ? t('Saving…')
+                : documentRequest.status === 'pending'
+                  ? t('Submit answer')
+                  : t('Update answer')}
+        </Button>
+    );
+}
+
 /**
  * Portal form for answer_text types (text, textarea, date, number).
  */
 export function PortalTextDocumentAnswer({
     documentRequest,
-}: {
-    documentRequest: PortalDocumentRequest;
-}) {
+    onSaved,
+}: PortalAnswerProps) {
     const { t } = useTranslation();
     const fieldId = `answer-${documentRequest.id}`;
     const placeholder =
@@ -41,6 +72,7 @@ export function PortalTextDocumentAnswer({
                 documentRequest: documentRequest.id,
             })}
             options={inlineActionOptions}
+            onSuccess={onSaved}
         >
             {({ errors, processing }) => (
                 <FieldGroup className="gap-3">
@@ -81,18 +113,10 @@ export function PortalTextDocumentAnswer({
                         <InputError message={errors.answer_text} />
                     </Field>
                     <Field orientation="horizontal">
-                        <Button
-                            type="submit"
-                            isDisabled={processing}
-                            className="w-full sm:w-auto"
-                        >
-                            {processing
-                                ? t('Saving…')
-                                : documentRequest.answer_text &&
-                                    !documentRequest.is_carried_forward
-                                  ? t('Update answer')
-                                  : t('Submit answer')}
-                        </Button>
+                        <SubmitAnswerButton
+                            documentRequest={documentRequest}
+                            processing={processing}
+                        />
                     </Field>
                 </FieldGroup>
             )}
@@ -128,18 +152,16 @@ function PortalRadioCard({
 /**
  * Portal form for a yes or no questionnaire answer.
  *
- * One form for the pair rather than one per button. The group is uncontrolled:
- * the browser marks the clicked radio checked before firing change, so
- * `submit()` serialises the new value and the partial reload then makes the
- * server the source of truth again.
+ * Picking and submitting are separate steps: a stray tap while scrolling on a
+ * phone must not count as an answer.
  */
 export function PortalBooleanDocumentAnswer({
     documentRequest,
-}: {
-    documentRequest: PortalDocumentRequest;
-}) {
+    onSaved,
+}: PortalAnswerProps) {
     const { t } = useTranslation();
     const answer = documentRequest.answer_boolean;
+    const [hasSelection, setHasSelection] = useState(answer !== null);
 
     return (
         <Form
@@ -147,8 +169,9 @@ export function PortalBooleanDocumentAnswer({
                 documentRequest: documentRequest.id,
             })}
             options={inlineActionOptions}
+            onSuccess={onSaved}
         >
-            {({ processing, submit }) => (
+            {({ errors, processing }) => (
                 <FieldSet className="min-w-0 gap-2">
                     <FieldLegend className="sr-only">
                         {t('Your answer')}
@@ -164,7 +187,7 @@ export function PortalBooleanDocumentAnswer({
                         }
                         isDisabled={processing}
                         aria-label={t('Your answer')}
-                        onChange={() => submit()}
+                        onChange={() => setHasSelection(true)}
                         className="grid-cols-2 gap-2 sm:grid"
                     >
                         <PortalRadioCard
@@ -178,6 +201,12 @@ export function PortalBooleanDocumentAnswer({
                             label={t('No')}
                         />
                     </RadioGroup>
+                    <InputError message={errors.answer_boolean} />
+                    <SubmitAnswerButton
+                        documentRequest={documentRequest}
+                        processing={processing}
+                        isDisabled={!hasSelection}
+                    />
                 </FieldSet>
             )}
         </Form>
@@ -185,14 +214,16 @@ export function PortalBooleanDocumentAnswer({
 }
 
 /**
- * Single choice — selecting an option saves immediately and refreshes the form.
+ * Single choice — pick one, then submit.
  */
 export function PortalChoiceDocumentAnswer({
     documentRequest,
-}: {
-    documentRequest: PortalDocumentRequest;
-}) {
+    onSaved,
+}: PortalAnswerProps) {
     const { t } = useTranslation();
+    const [hasSelection, setHasSelection] = useState(
+        Boolean(documentRequest.answer_option_ids?.length),
+    );
     const options = documentRequest.configuration?.options ?? [];
 
     return (
@@ -201,8 +232,9 @@ export function PortalChoiceDocumentAnswer({
                 documentRequest: documentRequest.id,
             })}
             options={inlineActionOptions}
+            onSuccess={onSaved}
         >
-            {({ processing, submit }) => (
+            {({ errors, processing }) => (
                 <FieldSet className="min-w-0 gap-2">
                     <FieldLegend className="sr-only">
                         {t('Your answer')}
@@ -214,7 +246,7 @@ export function PortalChoiceDocumentAnswer({
                         }
                         isDisabled={processing}
                         aria-label={t('Your answer')}
-                        onChange={() => submit()}
+                        onChange={() => setHasSelection(true)}
                         className="gap-2"
                     >
                         {options.map((option) => (
@@ -226,6 +258,12 @@ export function PortalChoiceDocumentAnswer({
                             />
                         ))}
                     </RadioGroup>
+                    <InputError message={errors.answer_option_ids} />
+                    <SubmitAnswerButton
+                        documentRequest={documentRequest}
+                        processing={processing}
+                        isDisabled={!hasSelection}
+                    />
                 </FieldSet>
             )}
         </Form>
@@ -237,9 +275,8 @@ export function PortalChoiceDocumentAnswer({
  */
 export function PortalMultiSelectDocumentAnswer({
     documentRequest,
-}: {
-    documentRequest: PortalDocumentRequest;
-}) {
+    onSaved,
+}: PortalAnswerProps) {
     const { t } = useTranslation();
     const options = documentRequest.configuration?.options ?? [];
     const selected = new Set(documentRequest.answer_option_ids ?? []);
@@ -250,6 +287,7 @@ export function PortalMultiSelectDocumentAnswer({
                 documentRequest: documentRequest.id,
             })}
             options={inlineActionOptions}
+            onSuccess={onSaved}
         >
             {({ errors, processing }) => (
                 <FieldGroup className="gap-3">
@@ -289,18 +327,10 @@ export function PortalMultiSelectDocumentAnswer({
                         <InputError message={errors.answer_option_ids} />
                     </FieldSet>
                     <Field orientation="horizontal">
-                        <Button
-                            type="submit"
-                            isDisabled={processing}
-                            className="w-full sm:w-auto"
-                        >
-                            {processing
-                                ? t('Saving…')
-                                : selected.size > 0 &&
-                                    !documentRequest.is_carried_forward
-                                  ? t('Update answer')
-                                  : t('Submit answer')}
-                        </Button>
+                        <SubmitAnswerButton
+                            documentRequest={documentRequest}
+                            processing={processing}
+                        />
                     </Field>
                 </FieldGroup>
             )}

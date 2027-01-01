@@ -152,6 +152,23 @@ final class DocumentRequest extends TenantOwnedModel
     }
 
     /**
+     * Identifies exactly what was submitted: the answer and the stored files.
+     *
+     * A client may change an item until it is reviewed, so a reviewer sends
+     * this back to prove the decision is about what they were looking at.
+     * answered_at cannot do that: removing a file leaves it untouched.
+     */
+    public function submissionVersion(): string
+    {
+        return hash('sha256', json_encode([
+            $this->answer_text,
+            $this->answer_boolean,
+            $this->answer_option_ids,
+            $this->uploadedDocuments->sortBy('id')->pluck('path')->values(),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * Whether an answer to this item is required.
      *
      * Note the default is the inverse of allow_multiple's: an item is required

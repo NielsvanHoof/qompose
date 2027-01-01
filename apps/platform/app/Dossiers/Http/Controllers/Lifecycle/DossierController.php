@@ -18,6 +18,7 @@ use App\Dossiers\Http\Requests\Lifecycle\BulkArchiveDossiersRequest;
 use App\Dossiers\Http\Requests\Lifecycle\BulkRestoreDossiersRequest;
 use App\Dossiers\Http\Requests\Lifecycle\StoreDossierRequest;
 use App\Dossiers\Http\Requests\Lifecycle\UpdateDossierRequest;
+use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Queries\Builder\FetchDossierBuilderQuery;
 use App\Dossiers\Queries\DocumentRequests\FetchDossierReviewQuery;
@@ -26,6 +27,9 @@ use App\Dossiers\Queries\Lifecycle\FetchDossierCreateQuery;
 use App\Dossiers\Queries\Lifecycle\FetchDossierEditQuery;
 use App\Dossiers\Queries\Lifecycle\FetchDossierIndexQuery;
 use App\Dossiers\Queries\Lifecycle\FetchDossierShowQuery;
+use App\Questionnaires\Data\Templates\QuestionnaireTemplateChoiceData;
+use App\Questionnaires\Enums\QuestionnaireTemplatePermission;
+use App\Questionnaires\Queries\Templates\FetchQuestionnaireTemplateChoicesQuery;
 use App\Shared\Data\PersonOptionData;
 use App\Shared\Http\Controllers\Controller;
 use App\Shared\Http\Toast;
@@ -56,8 +60,12 @@ final class DossierController extends Controller
         Tenant $tenant,
         FetchDossierCreateQuery $getDossierCreateData,
         FetchResponsibleStaffOptionsQuery $fetchResponsibleStaffOptions,
+        FetchQuestionnaireTemplateChoicesQuery $fetchTemplateChoices,
     ): Response {
         $this->authorize('create', Dossier::class);
+
+        $user = $this->currentUser();
+        $canBuildForm = $user->can('create', DocumentRequest::class);
 
         return Inertia::render('workspaces/dossiers/create', [
             'clients' => array_map(
@@ -68,6 +76,13 @@ final class DossierController extends Controller
                 static fn (PersonOptionData $staff): array => $staff->toArray(),
                 $fetchResponsibleStaffOptions->handle($tenant),
             ),
+            'templates' => $canBuildForm && $user->can(QuestionnaireTemplatePermission::Apply->value)
+                ? array_map(
+                    static fn (QuestionnaireTemplateChoiceData $template): array => $template->toArray(),
+                    $fetchTemplateChoices->handle(),
+                )
+                : [],
+            'can_create_client' => $user->can('create', Client::class),
         ]);
     }
 
@@ -91,10 +106,20 @@ final class DossierController extends Controller
         StoreDossierRequest $request,
         CreateDossierAction $createDossier,
     ): RedirectResponse {
-        $dossier = $createDossier->handle($request->validated());
+        $templateId = $request->templateId();
+
+        $dossier = $createDossier->handle(
+            $request->dossierAttributes(),
+            $request->newClient(),
+            $templateId,
+        );
+
+        // Without a template the form is empty, so building it is the next step.
+        $opensBuilder = $templateId === null
+            && $this->currentUser()->can('create', DocumentRequest::class);
 
         return to_route(
-            'workspaces.dossiers.show',
+            $opensBuilder ? 'workspaces.dossiers.builder' : 'workspaces.dossiers.show',
             $this->workspaceRouteParameters(['dossier' => $dossier]),
         );
     }

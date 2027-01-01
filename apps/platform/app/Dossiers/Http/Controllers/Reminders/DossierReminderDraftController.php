@@ -53,13 +53,15 @@ final class DossierReminderDraftController extends Controller
             ->values()
             ->all();
 
-        $languageLabel = (Locale::tryFrom($this->currentUser()->preferredLocale()) ?? Locale::English)->label();
+        $staffLocale = $this->currentUser()->preferredLocale();
+        $locale = $dossier->client?->mailLocale($staffLocale) ?? $staffLocale;
+        $languageLabel = (Locale::tryFrom($locale) ?? Locale::English)->label();
 
         $message = $draftDossierReminderMessage->handle(
             new ReminderDraftContextData(
                 dossierTitle: $dossier->title,
                 clientName: $dossier->client->name ?? '',
-                dueDate: $dossier->due_date?->format('j F Y'),
+                dueDate: $dossier->due_date?->settings(['locale' => $locale])->translatedFormat('j F Y'),
                 outstandingItemTitles: $outstandingItemTitles,
             ),
             $languageLabel,

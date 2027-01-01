@@ -31,37 +31,37 @@ function uploadedDocument(
 }
 
 describe('DocumentProcessingPanel', () => {
-    it('offers extraction only after OCR completes', () => {
-        const { rerender } = render(
+    it.each([
+        ['a safe PDF that is still being analysed', {}, true],
+        [
+            'a file still in its security check',
+            { scan_state: 'scanning' },
+            false,
+        ],
+        [
+            'a format browsers cannot show',
+            { original_filename: 'book.xlsx' },
+            false,
+        ],
+        [
+            'any format once its data is extracted',
+            { original_filename: 'book.xlsx', processing_status: 'completed' },
+            true,
+        ],
+    ] as const)('decides whether to offer viewing: %s', (_, file, offered) => {
+        render(
             <DocumentProcessingPanel
                 uploadedDocument={uploadedDocument({
                     processing_status: 'processing',
+                    ...file,
                 })}
                 canDownload
             />,
         );
 
         expect(
-            screen.queryByRole('link', { name: 'View extraction' }),
-        ).not.toBeInTheDocument();
-        expect(
-            screen.getByText(
-                'Analyzing document structure (forms and tables)…',
-            ),
-        ).toBeInTheDocument();
-
-        rerender(
-            <DocumentProcessingPanel
-                uploadedDocument={uploadedDocument({
-                    processing_status: 'completed',
-                })}
-                canDownload
-            />,
-        );
-
-        expect(
-            screen.getByRole('link', { name: 'View extraction' }),
-        ).toBeInTheDocument();
+            screen.queryAllByRole('link', { name: 'View document' }),
+        ).toHaveLength(offered ? 1 : 0);
     });
 
     it('shows the processing error when OCR fails', () => {
