@@ -23,6 +23,7 @@ enum AuditEvent: string
     case DocumentProcessingStarted = 'document.processing_started';
     case DocumentProcessingCompleted = 'document.processing_completed';
     case DocumentProcessingFailed = 'document.processing_failed';
+    case DossierSharedWithClient = 'dossier.shared_with_client';
     case ClientPortalAccessGrantCreated = 'client_portal.access_grant_created';
     case ClientPortalAccessGrantRevoked = 'client_portal.access_grant_revoked';
     case ClientPortalAccessed = 'client_portal.accessed';
@@ -50,6 +51,7 @@ enum AuditEvent: string
     case DossierDeleted = 'dossier.deleted';
     case ClientDeleted = 'client.deleted';
     case DossierRestored = 'dossier.restored';
+    case DossierRolledOver = 'dossier.rolled_over';
     case ClientRestored = 'client.restored';
     case DocumentRequestDeleted = 'document_request.deleted';
     case QuestionnaireTemplateDeleted = 'questionnaire_template.deleted';
@@ -73,6 +75,7 @@ enum AuditEvent: string
     case AudioTranscriptionCompleted = 'audio_recording.transcription_completed';
     case AudioTranscriptionFailed = 'audio_recording.transcription_failed';
     case FileBlockedByMalwareScan = 'file.blocked_by_malware_scan';
+    case FileMalwareScanFlagged = 'file.malware_scan_flagged';
 
     public function label(): string
     {
@@ -94,22 +97,24 @@ enum AuditEvent: string
             self::DocumentProcessingStarted => __('Document processing started'),
             self::DocumentProcessingCompleted => __('Document processing completed'),
             self::DocumentProcessingFailed => __('Document processing failed'),
-            self::ClientPortalAccessGrantCreated => __('Client portal access grant created'),
-            self::ClientPortalAccessGrantRevoked => __('Client portal access grant revoked'),
+            self::DossierSharedWithClient => __('Dossier shared with the client'),
+            self::ClientPortalAccessGrantCreated => __('Portal link created'),
+            self::ClientPortalAccessGrantRevoked => __('Portal link revoked'),
             self::ClientPortalAccessed => __('Client portal accessed'),
             self::ClientPortalAccessedFromNewDevice => __('Client portal opened from a new device'),
             self::ClientPortalNewDeviceBlocked => __('Client portal blocked an unrecognised device'),
-            self::ClientPortalInviteQueued => __('Client portal invitation queued'),
+            self::ClientPortalInviteQueued => __('Client invitation sent'),
             self::ClientPortalInviteSent => __('Client portal invitation sent'),
             self::ClientPortalInviteFailed => __('Client portal invitation failed'),
-            self::DossierReminderQueued => __('Client reminder queued'),
+            self::DossierReminderQueued => __('Client reminder sent'),
             self::DossierReminderSent => __('Client reminder sent'),
             self::DossierReminderFailed => __('Client reminder failed'),
-            self::ClientChangesRequestedQueued => __('Client changes-requested notification queued'),
+            self::ClientChangesRequestedQueued => __('Client changes-requested notification sent'),
             self::ClientChangesRequestedSent => __('Client changes-requested notification sent'),
             self::ClientChangesRequestedFailed => __('Client changes-requested notification failed'),
             self::AccessDenied => __('Access denied'),
-            self::FileBlockedByMalwareScan => __('File blocked by malware scan'),
+            self::FileBlockedByMalwareScan => __('File blocked by security check'),
+            self::FileMalwareScanFlagged => __('Security check flagged a file'),
             self::MemberInvited => __('Member invited'),
             self::MemberInvitationAccepted => __('Member invitation accepted'),
             self::MemberInvitationRevoked => __('Member invitation revoked'),
@@ -122,6 +127,7 @@ enum AuditEvent: string
             self::DossierDeleted => __('Dossier archived'),
             self::ClientDeleted => __('Client archived'),
             self::DossierRestored => __('Dossier restored'),
+            self::DossierRolledOver => __('Dossier rolled over to a new period'),
             self::ClientRestored => __('Client restored'),
             self::DocumentRequestDeleted => __('Document request deleted'),
             self::QuestionnaireTemplateDeleted => __('Questionnaire template deleted'),
@@ -130,11 +136,11 @@ enum AuditEvent: string
             self::PipelineCancelled => __('Pipeline cancelled'),
             self::PipelineDeleted => __('Pipeline deleted'),
             self::UserDeleted => __('User account deleted'),
-            self::DataSubjectRequestLogged => __('Data-subject request logged'),
-            self::DataSubjectRequestRefused => __('Data-subject request refused'),
-            self::DataSubjectExportCompleted => __('Data-subject export completed'),
-            self::DataSubjectErasureCompleted => __('Data-subject erasure completed'),
-            self::DataSubjectExportDownloaded => __('Data-subject export downloaded'),
+            self::DataSubjectRequestLogged => __('Privacy request logged'),
+            self::DataSubjectRequestRefused => __('Privacy request refused'),
+            self::DataSubjectExportCompleted => __('Privacy export completed'),
+            self::DataSubjectErasureCompleted => __('Privacy erasure completed'),
+            self::DataSubjectExportDownloaded => __('Privacy export downloaded'),
             self::SupportSessionStarted => __('Support session started'),
             self::SupportSessionEnded => __('Support session ended'),
             self::SupportSessionExpired => __('Support session expired'),
@@ -163,7 +169,9 @@ enum AuditEvent: string
             self::DossierReminderSent,
             self::DossierReminderFailed,
             self::DossierDeleted,
-            self::DossierRestored => __('Dossiers'),
+            self::DossierRestored,
+            self::DossierRolledOver,
+            self::DossierSharedWithClient => __('Dossiers'),
 
             self::DocumentRequestCreated,
             self::DocumentRequestAccepted,
@@ -197,7 +205,18 @@ enum AuditEvent: string
             self::AccessDenied,
             // A refusal, not a document event: it records that delivery was
             // withheld, which is the same shape of fact as a denied permission.
-            self::FileBlockedByMalwareScan => __('Access'),
+            self::FileBlockedByMalwareScan,
+            /*
+             * The scanner's verdict, recorded once when it arrives — as opposed
+             * to FileBlockedByMalwareScan, which records a person being turned
+             * away and can fire many times for the same object.
+             *
+             * Only non-clean verdicts are logged. A clean result is recorded on
+             * the document row itself with the time it was scanned, and writing
+             * an activity row for every successful upload would bury the ones
+             * that matter in the audit trail it shares.
+             */
+            self::FileMalwareScanFlagged => __('Access'),
 
             self::MemberInvited,
             self::MemberInvitationAccepted,
@@ -223,7 +242,7 @@ enum AuditEvent: string
             self::DataSubjectRequestRefused,
             self::DataSubjectExportCompleted,
             self::DataSubjectErasureCompleted,
-            self::DataSubjectExportDownloaded => __('Data-subject requests'),
+            self::DataSubjectExportDownloaded => __('Privacy requests'),
 
             self::SupportSessionStarted,
             self::SupportSessionEnded,

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { mockInertiaPage } from '@/test/mocks';
 
 const routerPatch = vi.fn();
@@ -20,13 +20,16 @@ vi.mock('@inertiajs/react', () => ({
         }),
 }));
 
-vi.mock('@/actions/App/Accounts/Http/Controllers/LocaleController', () => ({
-    default: {
-        update: {
-            url: () => '/locale',
+vi.mock(
+    '@/actions/App/Accounts/Http/Controllers/Localization/LocaleController',
+    () => ({
+        default: {
+            update: {
+                url: () => '/locale',
+            },
         },
-    },
-}));
+    }),
+);
 
 const { default: LocaleTabs } = await import('@/features/settings/locale-tabs');
 

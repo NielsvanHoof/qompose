@@ -7,14 +7,16 @@ namespace App\Tenancy\Models;
 use App\Clients\Models\Client;
 use App\Dossiers\Models\Dossier;
 use App\Questionnaires\Models\QuestionnaireTemplate;
-use App\Tenancy\Support\TenantLookup;
+use App\Tenancy\Support\Workspace\TenantLookup;
 use Carbon\CarbonImmutable;
 use Database\Factories\TenantFactory;
+use Illuminate\Database\Eloquent\Attributes\RouteKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Override;
 use Spatie\Multitenancy\Concerns\UsesMultitenancyConfig;
 use Spatie\Multitenancy\Contracts\IsTenant;
@@ -48,8 +50,11 @@ use function in_array;
  * @method static Builder<static>|Tenant whereSlug($value)
  * @method static Builder<static>|Tenant whereUpdatedAt($value)
  *
+ * @property-read TenantSetting|null $settings
+ *
  * @mixin \Eloquent
  */
+#[RouteKey('slug')]
 final class Tenant extends Model implements IsTenant
 {
     /** @use HasFactory<TenantFactory> */
@@ -88,10 +93,12 @@ final class Tenant extends Model implements IsTenant
         return $this->hasMany(Dossier::class);
     }
 
-    #[Override]
-    public function getRouteKeyName(): string
+    /**
+     * @return HasOne<TenantSetting, $this>
+     */
+    public function settings(): HasOne
     {
-        return 'slug';
+        return $this->hasOne(TenantSetting::class);
     }
 
     /**

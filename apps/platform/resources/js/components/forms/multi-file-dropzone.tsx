@@ -5,6 +5,7 @@ import {
     fileTypeLabel,
     validateFileSize,
 } from '@/components/forms/validate-upload-file';
+import DropzonePrompt from '@/components/forms/dropzone-prompt';
 import InputError from '@/components/primitives/input-error';
 import {
     Attachment,
@@ -243,7 +244,7 @@ export default function MultiFileDropzone({
                     onDrop={handleDrop}
                     onClick={openFilePicker}
                     className={cn(
-                        'relative flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                        'focus-visible:ring-ring/50 relative flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors focus-visible:ring-[3px] focus-visible:outline-none',
                         files.length > 0 && 'py-3',
                         dragActive
                             ? 'border-primary bg-primary/5'
@@ -254,15 +255,27 @@ export default function MultiFileDropzone({
                     )}
                 >
                     <Upload
-                        className="size-8 text-muted-foreground"
+                        className="text-muted-foreground size-8"
                         aria-hidden
                     />
                     <span className="text-sm font-medium">
-                        {files.length > 0
-                            ? t('Drop more files here or click to add')
-                            : t('Drop files here or click to browse')}
+                        {files.length > 0 ? (
+                            <DropzonePrompt
+                                pointer={t(
+                                    'Drop more files here or click to add',
+                                )}
+                                touch={t('Tap to add more files')}
+                            />
+                        ) : (
+                            <DropzonePrompt
+                                pointer={t(
+                                    'Drop files here or click to browse',
+                                )}
+                                touch={t('Tap to choose files')}
+                            />
+                        )}
                     </span>
-                    <span id={hintId} className="text-xs text-muted-foreground">
+                    <span id={hintId} className="text-muted-foreground text-xs">
                         {resolvedAcceptHint} ·{' '}
                         {t('max :size per file', {
                             size: formatBytes(maxBytes),

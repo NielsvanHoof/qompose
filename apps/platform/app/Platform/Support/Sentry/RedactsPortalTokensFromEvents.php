@@ -21,8 +21,8 @@ use function preg_replace;
  * exception on that route would ship a live credential to a third party —
  * one that stays valid until the grant expires, up to 90 days later.
  *
- * The same value also reaches `transaction` and breadcrumb URLs, so all three
- * are rewritten.
+ * The same value also reaches `transaction`, breadcrumbs, and — once tracing is
+ * on — the trace context and span data, so every one of those is rewritten.
  */
 final class RedactsPortalTokensFromEvents implements IntegrationInterface
 {
@@ -32,12 +32,8 @@ final class RedactsPortalTokensFromEvents implements IntegrationInterface
 
     public static function redact(Event $event): Event
     {
-        $request = $event->getRequest();
-
-        if (isset($request['url']) && is_string($request['url'])) {
-            $request['url'] = self::scrub($request['url']);
-            $event->setRequest($request);
-        }
+        // The whole request, not just its URL: a Referer header repeats it.
+        $event->setRequest(self::scrubAll($event->getRequest()));
 
         $transaction = $event->getTransaction();
 
@@ -45,15 +41,31 @@ final class RedactsPortalTokensFromEvents implements IntegrationInterface
             $event->setTransaction(self::scrub($transaction));
         }
 
+        // sentry-laravel records the request path as `url` on the root span,
+        // which a transaction event carries as its `trace` context.
+        foreach ($event->getContexts() as $name => $context) {
+            $event->setContext($name, self::scrubAll($context));
+        }
+
+        foreach ($event->getSpans() as $span) {
+            $description = $span->getDescription();
+
+            if ($description !== null) {
+                $span->setDescription(self::scrub($description));
+            }
+
+            $span->setData(self::scrubAll($span->getData()));
+        }
+
         // Breadcrumb::withMetadata() returns a clone, so the rewritten ones have
         // to be put back on the event rather than mutated in place.
         $event->setBreadcrumb(array_map(
             static function (Breadcrumb $breadcrumb): Breadcrumb {
-                $url = $breadcrumb->getMetadata()['url'] ?? null;
+                foreach (self::scrubAll($breadcrumb->getMetadata()) as $name => $value) {
+                    $breadcrumb = $breadcrumb->withMetadata($name, $value);
+                }
 
-                return is_string($url)
-                    ? $breadcrumb->withMetadata('url', self::scrub($url))
-                    : $breadcrumb;
+                return $breadcrumb;
             },
             $event->getBreadcrumbs(),
         ));
@@ -64,6 +76,21 @@ final class RedactsPortalTokensFromEvents implements IntegrationInterface
     public function setupOnce(): void
     {
         Scope::addGlobalEventProcessor(self::redact(...));
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private static function scrubAll(array $values): array
+    {
+        array_walk_recursive($values, static function (mixed &$value): void {
+            if (is_string($value)) {
+                $value = self::scrub($value);
+            }
+        });
+
+        return $values;
     }
 
     private static function scrub(string $value): string

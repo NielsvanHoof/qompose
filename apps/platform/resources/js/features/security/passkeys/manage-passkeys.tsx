@@ -8,12 +8,12 @@ import PasskeyRegistration from '@/features/security/passkeys/passkey-register';
 import { useTranslation } from '@/hooks/use-translation';
 import type { Passkey } from '@/types/auth';
 
-export type Props = {
+export type ManagePasskeysProps = {
     canManagePasskeys?: boolean;
     passkeys?: Passkey[];
 };
 
-export default function ManagePasskeys(props: Props) {
+export default function ManagePasskeys(props: ManagePasskeysProps) {
     const passkeys = props.passkeys ?? [];
     const { t } = useTranslation();
 
@@ -38,7 +38,7 @@ export default function ManagePasskeys(props: Props) {
             title={t('Passkeys')}
             description={t('Manage your passkeys for passwordless sign-in')}
         >
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div className="border-border overflow-hidden rounded-lg border">
                 {passkeys.length > 0 ? (
                     passkeys.map((passkey) => (
                         <PasskeyItem

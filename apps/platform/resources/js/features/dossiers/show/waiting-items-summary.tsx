@@ -1,7 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import EmptyState from '@/components/primitives/empty-state';
-import { LinkButton } from '@/components/ui/button';
 import {
     Collapsible,
     CollapsibleContent,
@@ -17,10 +16,8 @@ import {
 import WaitingChaseHeader from '@/features/dossiers/show/waiting-chase-header';
 import WaitingItemRow from '@/features/dossiers/show/waiting-item-row';
 import type { Dossier } from '@/features/dossiers/types';
-import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { review as reviewDossier } from '@/routes/workspaces/dossiers';
 
 /**
  * The outstanding-items schedule: what the client is still holding.
@@ -39,8 +36,7 @@ export default function WaitingItemsSummary({
     onSelectAccess: () => void;
 }) {
     const { t } = useTranslation();
-    const { dossierStatus, canReview } = useDossierCapabilities();
-    const currentWorkspace = useCurrentWorkspace();
+    const { dossierStatus } = useDossierCapabilities();
 
     const waiting = waitingDocumentRequests(dossier.document_requests);
     const notAsked = notCurrentlyAskedDocumentRequests(
@@ -50,34 +46,21 @@ export default function WaitingItemsSummary({
     const pending = waiting.filter((request) => request.status === 'pending');
 
     if (waiting.length === 0) {
-        const isClosed = dossierStatus === 'completed';
-
         return (
             <div className="space-y-4">
                 <EmptyState
                     title={
-                        isClosed
+                        dossierStatus === 'completed'
                             ? t(
                                   'Every item was approved and the dossier is closed.',
                               )
-                            : t(
-                                  'Nothing waiting — switch to Review when uploads arrive.',
-                              )
-                    }
-                    action={
-                        canReview && !isClosed ? (
-                            <LinkButton
-                                variant="outline"
-                                href={
-                                    reviewDossier({
-                                        tenant: currentWorkspace,
-                                        dossier: dossier.id,
-                                    }).url
-                                }
-                            >
-                                {t('Go to Review')}
-                            </LinkButton>
-                        ) : undefined
+                            : dossier.review_summary.total === 0
+                              ? t(
+                                    'No questions yet. What the client still has to provide will appear here.',
+                                )
+                              : t(
+                                    'The client has provided everything you asked for.',
+                                )
                     }
                 />
                 {notAsked.length > 0 ? (
@@ -135,16 +118,16 @@ function WaitingGroup({
             <div className="flex items-baseline justify-between gap-2 px-1 pb-2">
                 <h3
                     id={id}
-                    className="scroll-mt-20 truncate font-data text-[0.6875rem] tracking-[0.08em] text-muted-foreground uppercase"
+                    className="font-data text-muted-foreground scroll-mt-20 truncate text-[0.6875rem] tracking-[0.08em] uppercase"
                 >
                     {title}
                 </h3>
-                <span className="font-data text-xs text-muted-foreground tabular-nums">
+                <span className="font-data text-muted-foreground text-xs tabular-nums">
                     {items.length}
                 </span>
             </div>
 
-            <ItemGroup className="gap-0 overflow-hidden rounded-md ring-1 ring-foreground/10">
+            <ItemGroup className="ring-foreground/10 gap-0 overflow-hidden rounded-md ring-1">
                 {items.map((request) => (
                     <WaitingItemRow key={request.id} request={request} />
                 ))}
@@ -168,12 +151,12 @@ function NotCurrentlyAskedGroup({ items }: { items: DocumentRequest[] }) {
         <Collapsible
             isExpanded={expanded}
             onExpandedChange={setExpanded}
-            className="overflow-hidden rounded-md ring-1 ring-foreground/10"
+            className="ring-foreground/10 overflow-hidden rounded-md ring-1"
         >
             <CollapsibleTrigger
                 type="button"
                 variant="ghost"
-                className="h-auto w-full justify-start gap-2 rounded-none px-3 py-2.5 font-normal text-muted-foreground"
+                className="text-muted-foreground h-auto w-full justify-start gap-2 rounded-none px-3 py-2.5 font-normal"
             >
                 <ChevronRight
                     className={cn(

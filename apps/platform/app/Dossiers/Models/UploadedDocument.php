@@ -6,17 +6,22 @@ namespace App\Dossiers\Models;
 
 use App\Accounts\Models\User;
 use App\DocumentProcessing\Enums\DocumentProcessingStatus;
+use App\DocumentProcessing\Services\Ocr\FlattenExtractedTextForSearch;
+use App\Dossiers\Contracts\Scanning\MalwareScannable;
+use App\Dossiers\Enums\MalwareScanStatus;
 use App\Pipelines\Models\Pipeline;
 use App\Tenancy\Models\Tenant;
 use App\Tenancy\Models\TenantOwnedModel;
 use Carbon\CarbonImmutable;
 use Database\Factories\UploadedDocumentFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\AsVector;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Laravel\Scout\Searchable;
 use Override;
 
 /**
@@ -36,10 +41,15 @@ use Override;
  * @property CarbonImmutable|null $updated_at
  * @property DocumentProcessingStatus $processing_status
  * @property string|null $extracted_text
+ * @property string|null $searchable_text
+ * @property array<int, float>|null $embedding
  * @property string|null $processing_error
  * @property CarbonImmutable|null $processing_started_at
  * @property CarbonImmutable|null $processing_finished_at
  * @property string|null $textract_job_id
+ * @property MalwareScanStatus|null $malware_scan_status
+ * @property CarbonImmutable|null $malware_scanned_at
+ * @property string|null $thumbnail_path
  * @property-read DocumentRequest $documentRequest
  * @property-read Pipeline|null $latestPipeline
  * @property-read Collection<int, Pipeline> $pipelines
@@ -71,13 +81,15 @@ use Override;
  * @method static Builder<static>|UploadedDocument whereTextractJobId($value)
  * @method static Builder<static>|UploadedDocument whereUpdatedAt($value)
  * @method static Builder<static>|UploadedDocument whereUploadedAt($value)
+ * @method static Builder<static>|UploadedDocument whereEmbedding($value)
+ * @method static Builder<static>|UploadedDocument whereSearchableText($value)
  *
  * @mixin \Eloquent
  */
-final class UploadedDocument extends TenantOwnedModel
+final class UploadedDocument extends TenantOwnedModel implements MalwareScannable
 {
     /** @use HasFactory<UploadedDocumentFactory> */
-    use HasFactory;
+    use HasFactory, Searchable;
 
     /**
      * @var list<string>
@@ -97,11 +109,79 @@ final class UploadedDocument extends TenantOwnedModel
         'rejection_reason',
         'processing_status',
         'extracted_text',
+        'searchable_text',
+        'embedding',
         'processing_error',
         'processing_started_at',
         'processing_finished_at',
         'textract_job_id',
+        'malware_scan_status',
+        'malware_scanned_at',
+        'thumbnail_path',
     ];
+
+    /**
+     * Columns Scout's database engine searches with LIKE.
+     *
+     * Integer `id` stays off this array — Postgres has no bigint ILIKE, so a
+     * filename search would 500 the palette after OR-ing every key. tenant_id
+     * stays off so searching "1" cannot match tenant 12. TenantScope already
+     * constrains rows.
+     *
+     * @return array{original_filename: string, searchable_text: string}
+     */
+    public function toSearchableArray(): array
+    {
+        return [
+            'original_filename' => $this->original_filename,
+            'searchable_text' => $this->searchable_text ?? '',
+        ];
+    }
+
+    /**
+     * Overview text for Titan embeddings. Identifiers stay in searchable_text.
+     *
+     * Scout's database engine treats a null/blank return as an error, so this
+     * stays a filename (and later an overview) string. Pending rows skip the
+     * API via shouldBeSearchable() instead.
+     */
+    public function toSearchableEmbedding(): ?string
+    {
+        $source = new FlattenExtractedTextForSearch()->embeddingSource(
+            $this->original_filename,
+            $this->extracted_text,
+        );
+
+        return $source === '' ? null : $source;
+    }
+
+    /**
+     * Embeddings are written at OCR complete, not on the upload request.
+     *
+     * Scout indexes on Eloquent create(). A pending upload only has a filename,
+     * and Floci's Titan stub returns zero vectors — that 500s the portal POST.
+     * Keyword + vector indexing happens when complete() calls searchable().
+     */
+    public function shouldBeSearchable(): bool
+    {
+        return $this->processing_status === DocumentProcessingStatus::Completed;
+    }
+
+    /**
+     * Re-index only when something the index is built from changed.
+     *
+     * Indexing calls the embedding service inline. Without this, approving a
+     * scan or recording a scan verdict fails whenever that service is down.
+     */
+    public function searchIndexShouldBeUpdated(): bool
+    {
+        return $this->wasRecentlyCreated || $this->wasChanged([
+            'original_filename',
+            'extracted_text',
+            'searchable_text',
+            'processing_status',
+        ]);
+    }
 
     /**
      * @return BelongsTo<DocumentRequest, $this>
@@ -139,6 +219,24 @@ final class UploadedDocument extends TenantOwnedModel
     }
 
     /**
+     * Record the scanner's verdict, and the preview it produced.
+     *
+     * A verdict with no thumbnail key clears any previous one rather than
+     * leaving it in place. That matters on a re-scan: if an object we had
+     * already rendered comes back as a threat, the picture of its first page
+     * must stop being served along with the file itself.
+     */
+    public function recordScanVerdict(
+        ?MalwareScanStatus $status,
+        CarbonImmutable $scannedAt,
+        ?string $thumbnailKey,
+    ): void {
+        $this->malware_scan_status = $status;
+        $this->malware_scanned_at = $scannedAt;
+        $this->thumbnail_path = $thumbnailKey;
+    }
+
+    /**
      * @return array<string, string>
      */
     #[Override]
@@ -151,6 +249,9 @@ final class UploadedDocument extends TenantOwnedModel
             'processing_status' => DocumentProcessingStatus::class,
             'processing_started_at' => 'datetime',
             'processing_finished_at' => 'datetime',
+            'embedding' => AsVector::class,
+            'malware_scan_status' => MalwareScanStatus::class,
+            'malware_scanned_at' => 'datetime',
         ];
     }
 }

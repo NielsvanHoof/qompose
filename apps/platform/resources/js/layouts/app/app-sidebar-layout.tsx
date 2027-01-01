@@ -1,11 +1,12 @@
 import { Deferred } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
-import { AppContent } from '@/components/app-shell/app-content';
-import { AppShell } from '@/components/app-shell/app-shell';
-import { AppSidebar } from '@/components/app-shell/app-sidebar';
-import { AppSidebarHeader } from '@/components/app-shell/app-sidebar-header';
+import AppContent from '@/components/app-shell/app-content';
+import AppShell from '@/components/app-shell/app-shell';
+import AppSidebar from '@/components/app-shell/app-sidebar';
+import AppSidebarHeader from '@/components/app-shell/app-sidebar-header';
 import SkipToMainContent from '@/components/primitives/skip-to-main-content';
 import { Button } from '@/components/ui/button';
+import DocumentSearchPalette from '@/features/document-search/document-search-palette';
 import NotificationBell from '@/features/notifications/notification-bell';
 import { WorkspaceNotifications } from '@/features/notifications/use-workspace-notifications';
 import SupportSessionBanner from '@/features/platform/support-session-banner';
@@ -38,10 +39,17 @@ export default function AppSidebarLayout({
             <NavigationEffects />
             <WorkspaceNotifications />
             <AppSidebar />
+            {/* min-w-0, not overflow-x-hidden. SidebarInset is a flex item in
+                a row container without min-w-0 of its own, and `min-width:auto`
+                only resolves to the content-based minimum when overflow is
+                visible — so overflow-x-hidden was standing in for min-w-0 by
+                accident. Both stop the page scrolling sideways, but min-w-0
+                lets inner overflow-x-auto regions scroll instead of clipping,
+                so a wide table stays reachable rather than silently cut off. */}
             <AppContent
                 id="main-content"
                 variant="sidebar"
-                className="overflow-x-hidden"
+                className="min-w-0"
                 tabIndex={-1}
             >
                 <SupportSessionBanner />
@@ -49,6 +57,7 @@ export default function AppSidebarLayout({
                     breadcrumbs={breadcrumbs}
                     actions={
                         <>
+                            <DocumentSearchPalette />
                             <Deferred
                                 data="notifications"
                                 fallback={

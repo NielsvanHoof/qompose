@@ -3,14 +3,15 @@
 declare(strict_types=1);
 
 use App\AudioProcessing\Notifications\AudioTranscriptionCompletedNotification;
-use App\ClientPortal\Events\ClientQuestionnaireCompleted;
-use App\ClientPortal\Notifications\ClientChangesRequestedNotification;
-use App\ClientPortal\Notifications\ClientPortalNewDeviceNotification;
-use App\ClientPortal\Notifications\ClientQuestionnaireCompletedNotification;
-use App\DocumentProcessing\Jobs\ProcessUploadedDocumentJob;
-use App\Dossiers\Jobs\GenerateDossierExportJob;
+use App\ClientPortal\Events\Outreach\ClientQuestionnaireCompleted;
+use App\ClientPortal\Notifications\Outreach\ClientChangesRequestedNotification;
+use App\ClientPortal\Notifications\Outreach\ClientQuestionnaireCompletedNotification;
+use App\ClientPortal\Notifications\Session\ClientPortalNewDeviceNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
+use App\DocumentProcessing\Jobs\Ocr\ProcessUploadedDocumentJob;
+use App\Dossiers\Jobs\Exports\GenerateDossierExportJob;
 use App\Pipelines\Events\PipelineUpdated;
-use App\Tenancy\Notifications\WorkspaceMemberInviteNotification;
+use App\Tenancy\Notifications\Members\WorkspaceMemberInviteNotification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Date;
 
@@ -51,25 +52,16 @@ test('broadcast events expose telescope tags for their subjects', function (): v
 });
 
 test('notifications expose telescope tags for their subjects', function (): void {
-    expect(new ClientQuestionnaireCompletedNotification(
-        tenantId: 1,
-        dossierId: 9,
-        dossierTitle: 'Payroll',
-        clientName: 'Jane',
-        message: 'Done',
-        dossierUrl: 'https://example.test/dossiers/9',
-    )->tags())->toBe([
-        'notification',
-        'client_questionnaire_completed',
-        'tenant:1',
-        'dossier:9',
-    ])->and(new ClientChangesRequestedNotification(
+    expect(new ClientChangesRequestedNotification(
         documentRequestId: 4,
         dossierId: 9,
         clientName: 'Jane',
         dossierTitle: 'Payroll',
         documentRequestTitle: 'ID',
-        firmName: 'Acme',
+        mail: new ClientMail('Acme'),
+        grantId: 1,
+        portalUrl: 'https://example.test/portal/token',
+        expiresAt: Date::now()->addWeek(),
     )->tags())->toContain('document_request:4', 'dossier:9')
         ->and(new WorkspaceMemberInviteNotification(
             invitationId: 5,
@@ -89,31 +81,31 @@ test('notifications expose telescope tags for their subjects', function (): void
             'client_portal_new_device',
             'tenant:1',
             'dossier:9',
-        ])->and(new AudioTranscriptionCompletedNotification(
-            tenantId: 1,
-            audioRecordingId: 3,
-            originalFilename: 'call.mp3',
-            dossierId: 9,
-            dossierTitle: 'Payroll',
-            audioRecordingUrl: 'https://example.test/audio/3',
-        )->tags())->toBe([
-            'notification',
-            'audio_transcription_completed',
-            'tenant:1',
-            'audio_recording:3',
         ]);
 });
 
-test('client questionnaire completed notification is queued after commit', function (): void {
-    $notification = new ClientQuestionnaireCompletedNotification(
+/*
+ * The inverse of what this test used to assert. Queueing these two put the row
+ * on `default` and the broadcast that announces it on `broadcasts` — separate
+ * Horizon pools, drained in parallel — so the bell reloaded before the row
+ * existed and staff had to refresh by hand. They are database-only, so sending
+ * them inline costs one insert and restores the ordering. TASK-64.
+ */
+test('inbox notifications the bell reloads from Echo are not queued', function (): void {
+    expect(new ClientQuestionnaireCompletedNotification(
         tenantId: 1,
         dossierId: 9,
         dossierTitle: 'Payroll',
         clientName: 'Jane',
         message: 'Done',
         dossierUrl: 'https://example.test/dossiers/9',
-    );
-
-    expect($notification)->toBeInstanceOf(ShouldQueue::class)
-        ->and($notification->afterCommit)->toBeTrue();
+    ))->not->toBeInstanceOf(ShouldQueue::class)
+        ->and(new AudioTranscriptionCompletedNotification(
+            tenantId: 1,
+            audioRecordingId: 3,
+            originalFilename: 'call.mp3',
+            dossierId: 9,
+            dossierTitle: 'Payroll',
+            audioRecordingUrl: 'https://example.test/audio/3',
+        ))->not->toBeInstanceOf(ShouldQueue::class);
 });

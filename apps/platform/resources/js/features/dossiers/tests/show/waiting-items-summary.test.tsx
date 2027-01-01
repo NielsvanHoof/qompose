@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { DocumentRequest } from '@/features/document-requests/types';
 import type { Dossier, DossierStatus } from '@/features/dossiers/types';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
@@ -59,6 +59,7 @@ function dossier(documentRequests: DocumentRequest[]): Dossier {
         id: 7,
         document_requests: documentRequests,
         access_grants: [],
+        review_summary: { total: documentRequests.length },
         last_client_message_sent_at: null,
         has_outstanding_client_items: documentRequests.length > 0,
     } as unknown as Dossier;
@@ -79,16 +80,18 @@ describe('WaitingItemsSummary', () => {
 
         expect(
             screen.getByText(
-                'Nothing waiting — switch to Review when uploads arrive.',
+                'The client has provided everything you asked for.',
             ),
         ).toBeInTheDocument();
     });
 
-    /**
-     * This panel is the page's default content, so its empty state has to point
-     * somewhere real — a closed dossier has no Review left to switch to.
-     */
-    it('points a completed dossier at nothing instead of at Review', () => {
+    it('does not claim the client is done when nothing was asked yet', () => {
+        renderSummary([]);
+
+        expect(screen.getByText(/^No questions yet/)).toBeInTheDocument();
+    });
+
+    it('says a completed dossier is closed', () => {
         withDossierStatus('completed');
 
         renderSummary([request({ id: 1, status: 'accepted' })]);
@@ -153,9 +156,7 @@ describe('WaitingItemsSummary', () => {
         ]);
 
         expect(screen.getByText('Photo is cut off.')).toBeInTheDocument();
-        expect(
-            screen.getByText('Returned by :name on :date'),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/^Returned by /)).toBeInTheDocument();
     });
 
     it('marks an item optional only when it is not required', () => {
@@ -200,7 +201,7 @@ describe('WaitingItemsSummary', () => {
 
         await user.click(
             screen.getByRole('button', {
-                name: 'Not currently asked (:count)',
+                name: /Not currently asked \(\d+\)/,
             }),
         );
 
@@ -220,12 +221,12 @@ describe('WaitingItemsSummary', () => {
 
         expect(
             screen.getByText(
-                'Nothing waiting — switch to Review when uploads arrive.',
+                'The client has provided everything you asked for.',
             ),
         ).toBeInTheDocument();
         expect(
             screen.getByRole('button', {
-                name: 'Not currently asked (:count)',
+                name: /Not currently asked \(\d+\)/,
             }),
         ).toBeInTheDocument();
     });

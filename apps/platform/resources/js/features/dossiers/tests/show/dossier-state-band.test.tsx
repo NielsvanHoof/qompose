@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { Dossier } from '@/features/dossiers/types';
 import type { AccessGrant } from '@/features/portal/types';
 import { mockUseTranslation } from '@/test/mocks';
@@ -34,6 +34,13 @@ function dossier(overrides: Partial<Dossier> = {}): Dossier {
         id: 7,
         status: 'awaiting_client',
         document_requests: [],
+        review_summary: {
+            total: 0,
+            pending: 0,
+            submitted: 0,
+            accepted: 0,
+            rejected: 0,
+        },
         access_grants: [],
         ...overrides,
     } as Dossier;
@@ -58,37 +65,15 @@ describe('DossierStateBand', () => {
     it('places the three workflow stages on one strip', () => {
         renderBand();
 
-        expect(screen.getByText('Build Form')).toBeInTheDocument();
-        expect(screen.getByText('Send Invite')).toBeInTheDocument();
+        expect(screen.getByText('Build form')).toBeInTheDocument();
+        expect(screen.getByText('Send')).toBeInTheDocument();
         expect(screen.getByText('Review')).toBeInTheDocument();
-    });
-
-    /**
-     * Only the current stage carries its hint. A hint on a finished stage tells
-     * the reader nothing they can act on, and hints on all three are what made
-     * this rail bulky enough to need its own card.
-     */
-    it('hints only at the stage the dossier is actually on', () => {
-        renderBand({
-            document_requests: [{ id: 1, status: 'pending' }] as never,
-        });
-
-        expect(
-            screen.getByText(
-                'Send a portal link so the client can complete the form. Then continue to Review.',
-            ),
-        ).toBeInTheDocument();
-        expect(
-            screen.queryByText(
-                'Drag components onto the canvas to build the client form.',
-            ),
-        ).not.toBeInTheDocument();
     });
 
     it('marks the stage in progress for assistive technology', () => {
         renderBand();
 
-        expect(screen.getByText('Build Form').closest('a')).toHaveAttribute(
+        expect(screen.getByText('Build form').closest('a')).toHaveAttribute(
             'aria-current',
             'step',
         );
@@ -96,12 +81,16 @@ describe('DossierStateBand', () => {
 
     it('selects the access panel instead of navigating for the invite stage', async () => {
         const { onSelectInvite } = renderBand({
-            document_requests: [{ id: 1, status: 'pending' }] as never,
+            review_summary: {
+                total: 1,
+                pending: 1,
+                submitted: 0,
+                accepted: 0,
+                rejected: 0,
+            },
         });
 
-        await userEvent.click(
-            screen.getByRole('button', { name: /Send Invite/ }),
-        );
+        await userEvent.click(screen.getByRole('button', { name: /Send/ }));
 
         expect(onSelectInvite).toHaveBeenCalledOnce();
     });
@@ -114,7 +103,13 @@ describe('DossierStateBand', () => {
 
     it('opens the review route once items exist', () => {
         renderBand({
-            document_requests: [{ id: 1, status: 'submitted' }] as never,
+            review_summary: {
+                total: 1,
+                pending: 0,
+                submitted: 1,
+                accepted: 0,
+                rejected: 0,
+            },
             access_grants: [validGrant],
         });
 

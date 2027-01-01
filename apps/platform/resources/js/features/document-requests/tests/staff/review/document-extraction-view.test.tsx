@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { DocumentExtraction } from '@/features/document-requests/types';
 import { mockUseTranslation } from '@/test/mocks';
 
@@ -57,7 +57,7 @@ describe('DocumentExtractionView', () => {
         expect(screen.getByRole('tab', { name: 'Overview' })).toBeVisible();
         expect(screen.getByRole('tab', { name: '1 fields' })).toBeVisible();
         expect(screen.getByRole('tab', { name: '1 tables' })).toBeVisible();
-        expect(screen.getByRole('tab', { name: 'Raw JSON' })).toBeVisible();
+        expect(screen.getByRole('tab', { name: 'Full data' })).toBeVisible();
     });
 
     it('opens on the overview tab, showing type, confidence and notes', () => {
@@ -94,6 +94,36 @@ describe('DocumentExtractionView', () => {
         // Tabs must not appear or vanish as OCR results stream in mid-review.
         expect(screen.getByRole('tab', { name: '0 fields' })).toBeVisible();
         expect(screen.getByRole('tab', { name: '0 tables' })).toBeVisible();
+    });
+
+    it('keeps Full data empty when the raw payload is missing', async () => {
+        const user = userEvent.setup();
+        render(
+            <DocumentExtractionView extraction={extraction()} rawJson={null} />,
+        );
+
+        await user.click(screen.getByRole('tab', { name: 'Full data' }));
+
+        expect(screen.getByText('No raw data is available.')).toBeVisible();
+    });
+
+    it('offers a reveal on Full data when the raw payload is present', async () => {
+        const user = userEvent.setup();
+        render(
+            <DocumentExtractionView
+                extraction={extraction()}
+                rawJson='{"document_type":"payslip"}'
+            />,
+        );
+
+        await user.click(screen.getByRole('tab', { name: 'Full data' }));
+
+        expect(
+            screen.getByRole('button', { name: 'Show full data' }),
+        ).toBeVisible();
+        expect(
+            screen.queryByText('No raw data is available.'),
+        ).not.toBeInTheDocument();
     });
 
     it('shows an empty state when there is no extraction at all', () => {

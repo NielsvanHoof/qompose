@@ -1,5 +1,5 @@
-import ClientPortalUploadController from '@/actions/App/ClientPortal/Http/Controllers/ClientPortalUploadController';
-import ClientPortalUploadTicketController from '@/actions/App/ClientPortal/Http/Controllers/ClientPortalUploadTicketController';
+import ClientPortalUploadController from '@/actions/App/ClientPortal/Http/Controllers/Submissions/ClientPortalUploadController';
+import ClientPortalUploadTicketController from '@/actions/App/ClientPortal/Http/Controllers/Submissions/ClientPortalUploadTicketController';
 import DocumentFileUploadForm from '@/features/document-requests/document-file-upload-form';
 import type { PortalDocumentRequest } from '@/features/document-requests/types';
 import { inlineActionOptions } from '@/lib/inline-action-options';
@@ -9,9 +9,13 @@ import { inlineActionOptions } from '@/lib/inline-action-options';
  * Uses the restricted client portal session, not staff auth.
  */
 export default function PortalDocumentUpload({
+    dossierId,
     documentRequest,
+    onSaved,
 }: {
+    dossierId: number;
     documentRequest: PortalDocumentRequest;
+    onSaved?: () => void;
 }) {
     const allowMultiple =
         documentRequest.configuration?.allow_multiple ?? false;
@@ -25,7 +29,9 @@ export default function PortalDocumentUpload({
                 documentRequest: documentRequest.id,
             })}
             signUrl={ClientPortalUploadTicketController.store.url()}
+            ticketRequestData={{ dossier_id: dossierId }}
             visitOptions={inlineActionOptions}
+            onUploaded={onSaved}
             className="mt-3 space-y-2"
         />
     );

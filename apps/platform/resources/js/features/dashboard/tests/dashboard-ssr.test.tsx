@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type {
     DashboardFollowUpSignals,
     DashboardMyWork,
@@ -27,22 +27,25 @@ vi.mock('@/hooks/use-translation', () => mockUseTranslation());
 
 vi.mock('@inertiajs/react', () => ({
     usePage: () => ({
-        props: { current_firm: { slug: 'acme', name: 'Acme' } },
+        props: {
+            auth: { user: { id: 5 } },
+            current_firm: { slug: 'acme', name: 'Acme' },
+        },
     }),
     Link: ({ children }: { children?: unknown }) => children,
+    Form: () => null,
+    useHttp: () => ({ post: vi.fn(), processing: false }),
 }));
 
 const { default: MyWorkCard } =
     await import('@/features/dashboard/my-work-card');
 const { default: FollowUpSignalsCard } =
     await import('@/features/dashboard/follow-up-signals-card');
-const { default: ProcessingHealthCard } =
-    await import('@/features/dashboard/processing-health-card');
+const { default: ProcessingNotice } =
+    await import('@/features/dashboard/processing-notice');
 
 const myWork: DashboardMyWork = {
     assigned_open: 2,
-    due_this_week: 1,
-    overdue: 1,
     awaiting_my_review: 0,
     agenda: [
         {
@@ -64,6 +67,8 @@ const signals: DashboardFollowUpSignals = {
             client_name: 'Acme Corp',
             since: '2026-08-01T00:00:00+00:00',
             days: 9,
+            can_remind: true,
+            contacted_today: false,
         },
     ],
     gone_quiet: [],
@@ -74,16 +79,6 @@ const signals: DashboardFollowUpSignals = {
 const health: DashboardProcessingHealth = {
     failed: 1,
     stuck: 0,
-    recent: [
-        {
-            id: 7,
-            type: 'ocr_document',
-            status: 'failed',
-            error_message: 'Provider returned 500',
-            last_activity_at: '2026-08-17T10:00:00+00:00',
-            is_retryable: true,
-        },
-    ],
 };
 
 describe('dashboard server rendering', () => {
@@ -105,7 +100,7 @@ describe('dashboard server rendering', () => {
 
     it('renders processing health on the server', () => {
         expect(() =>
-            renderToString(<ProcessingHealthCard health={health} />),
+            renderToString(<ProcessingNotice health={health} />),
         ).not.toThrow();
     });
 });

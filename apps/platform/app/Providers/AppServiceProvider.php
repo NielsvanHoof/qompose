@@ -11,14 +11,18 @@ use App\ClientPortal\Models\ClientAccessGrant;
 use App\Clients\Models\Client;
 use App\DocumentProcessing\Enums\OcrDriver;
 use App\Dossiers\Models\AudioRecording;
+use App\Dossiers\Models\AudioRecordingCalendarLink;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\DossierExport;
 use App\Dossiers\Models\UploadedDocument;
+use App\Integrations\Models\OAuthConnection;
 use App\Pipelines\Models\Pipeline;
 use App\Pipelines\Models\PipelineStep;
+use App\Platform\Ai\FlociEmbeddings;
 use App\Platform\Models\DataSubjectRequest;
-use App\Platform\Support\DebugbarStorageOpen;
+use App\Platform\Models\PendingFileDeletion;
+use App\Platform\Support\Observability\DebugbarStorageOpen;
 use App\Questionnaires\Models\QuestionnaireTemplate;
 use App\Questionnaires\Models\QuestionnaireTemplateItem;
 use App\Tenancy\Models\Tenant;
@@ -73,6 +77,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureFactoryDiscovery();
         $this->configureDevCommands();
+        FlociEmbeddings::stubIfUsingFloci();
     }
 
     /**
@@ -162,12 +167,15 @@ final class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'activity' => Activity::class,
             'audio_recording' => AudioRecording::class,
+            'audio_recording_calendar_link' => AudioRecordingCalendarLink::class,
             'client' => Client::class,
             'client_access_grant' => ClientAccessGrant::class,
             'data_subject_request' => DataSubjectRequest::class,
             'document_request' => DocumentRequest::class,
             'dossier' => Dossier::class,
             'dossier_export' => DossierExport::class,
+            'oauth_connection' => OAuthConnection::class,
+            'pending_file_deletion' => PendingFileDeletion::class,
             'pipeline' => Pipeline::class,
             'pipeline_step' => PipelineStep::class,
             'questionnaire_template' => QuestionnaireTemplate::class,
@@ -231,6 +239,10 @@ final class AppServiceProvider extends ServiceProvider
             DevCommands::artisan('textract:consume', 'textract-consume');
         }
 
+        if ($this->shouldRunScanConsume()) {
+            DevCommands::artisan('scan:consume', 'scan-consume');
+        }
+
         // phpunit sets BROADCAST_CONNECTION=null → env converts to PHP null.
         if (Config::get('broadcasting.default') !== 'reverb') {
             return;
@@ -250,6 +262,21 @@ final class AppServiceProvider extends ServiceProvider
 
         // Queue URL is optional/null while drivers stay on mock.
         $queueUrl = Config::get('transcription.transcribe.results_queue_url');
+
+        return is_string($queueUrl) && $queueUrl !== '';
+    }
+
+    /**
+     * Malware verdict listener for `php artisan dev`.
+     *
+     * Gated on the queue alone, unlike the two above. There is no scanning
+     * "driver" to check: the verdicts come from the document-scan Lambda, which
+     * either exists in the environment the queue points at or does not. Locally
+     * `composer floci:lambdas` creates both.
+     */
+    private function shouldRunScanConsume(): bool
+    {
+        $queueUrl = Config::get('scanning.results_queue_url');
 
         return is_string($queueUrl) && $queueUrl !== '';
     }

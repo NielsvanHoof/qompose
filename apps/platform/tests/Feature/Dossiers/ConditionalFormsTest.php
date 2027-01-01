@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 use App\Accounts\Models\User;
-use App\ClientPortal\Actions\CreateClientAccessGrantAction;
+use App\ClientPortal\Actions\Access\CreateClientAccessGrantAction;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\Clients\Models\Client;
-use App\Dossiers\Actions\CompleteDossierAction;
+use App\Dossiers\Actions\Lifecycle\CompleteDossierAction;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
 use App\Dossiers\Models\DocumentRequest;
@@ -100,11 +100,12 @@ test('hidden fields do not block dossier completion and retain answers for audit
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->where('dossier.ready_to_complete', true)
-            ->where('dossier.document_requests.0.is_visible', true)
-            ->where('dossier.document_requests.0.is_applicable', true)
-            ->where('dossier.document_requests.1.is_visible', false)
-            ->where('dossier.document_requests.1.is_applicable', false)
-            ->where('dossier.document_requests.1.answer_text', '12'));
+            ->loadDeferredProps(fn (Assert $reload): Assert => $reload
+                ->where('document_requests.0.is_visible', true)
+                ->where('document_requests.0.is_applicable', true)
+                ->where('document_requests.1.is_visible', false)
+                ->where('document_requests.1.is_applicable', false)
+                ->where('document_requests.1.answer_text', '12')));
 
     resolve(CompleteDossierAction::class)->handle(
         $context['dossier']->fresh(),
@@ -170,7 +171,7 @@ test('multi-select visibility matches when any selected option overlaps', functi
         'documentRequest' => $multiSelect,
     ]), [
         'answer_option_ids' => [$optionB, $optionA],
-    ])->assertRedirect(route('portal.show'));
+    ])->assertRedirect(route('portal.dossiers.show', ['dossier' => $context['dossier']->id]));
 
     $this->get(route('portal.show'))
         ->assertOk()
@@ -319,7 +320,7 @@ test('an answer is rejected when it selects an option the field does not offer',
         'documentRequest' => $choice,
     ]), [
         'answer_option_ids' => [$configuredOptionId],
-    ])->assertRedirect(route('portal.show'));
+    ])->assertRedirect(route('portal.dossiers.show', ['dossier' => $context['dossier']->id]));
 
     expect($choice->fresh()->answer_option_ids)->toBe([$configuredOptionId]);
 });

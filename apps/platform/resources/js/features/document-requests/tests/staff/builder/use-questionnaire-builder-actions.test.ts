@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { DocumentRequest } from '@/features/document-requests/types';
 
 const syncPut = vi.fn();
@@ -18,7 +18,7 @@ vi.mock('@/hooks/use-current-workspace', () => ({
 }));
 
 vi.mock(
-    '@/actions/App/Dossiers/Http/Controllers/DocumentRequestController',
+    '@/actions/App/Dossiers/Http/Controllers/DocumentRequests/DocumentRequestController',
     () => ({
         default: {
             sync: {

@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Dossiers\Http\Requests\Builder;
 
-use App\Dossiers\Http\Requests\Concerns\AuthorizesDocumentRequestReplacement;
-use App\Dossiers\Http\Requests\Concerns\AuthorizesDossierBuilderMutation;
+use App\Dossiers\Http\Requests\Builder\Concerns\AuthorizesDossierBuilderMutation;
+use App\Dossiers\Http\Requests\UploadedDocuments\Concerns\AuthorizesDocumentRequestReplacement;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Questionnaires\Enums\QuestionnaireItemType;
 use App\Shared\Http\Requests\Concerns\LocalizesValidationAttributes;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 use function is_array;
 use function is_numeric;

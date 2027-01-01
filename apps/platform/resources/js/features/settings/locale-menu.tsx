@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Languages } from 'lucide-react';
-import LocaleController from '@/actions/App/Accounts/Http/Controllers/LocaleController';
+import LocaleController from '@/actions/App/Accounts/Http/Controllers/Localization/LocaleController';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -12,10 +12,6 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { setClientCookie } from '@/lib/set-client-cookie';
 
-/**
- * Compact header language control with the Languages (A/文) glyph.
- * Syncs localStorage + cookie + server the same way as settings LocaleTabs.
- */
 export default function LocaleMenu() {
     const { t, locale, availableLocales } = useTranslation();
 

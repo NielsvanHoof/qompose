@@ -1,5 +1,5 @@
 import * as aws from "@pulumi/aws";
-import { PlatformConfig } from "../config.js";
+import type { PlatformConfig } from "../config.js";
 
 export interface DocumentInfrastructure {
   bucket: aws.s3.BucketV2;
@@ -244,7 +244,7 @@ export function createDocumentInfrastructure(
         resources: [textractTopic.arn],
       }, {
         effect: "Allow",
-        actions: ["kms:Decrypt", "kms:GenerateDataKey"],
+        actions: ["kms:Decrypt", "kms:GenerateDataKey*"],
         resources: [encryptionKey.arn],
       }],
     }).json,

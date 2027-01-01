@@ -1,7 +1,7 @@
 import { User } from '@react-aria/test-utils';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { WorkspaceNotificationsSummary } from '@/features/notifications/types';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
@@ -15,7 +15,6 @@ vi.mock('@inertiajs/react', () => ({
         children,
         action,
         onSuccess,
-        ...props
     }: {
         children: (state: { processing: boolean }) => React.ReactNode;
         action?: string;
@@ -23,9 +22,7 @@ vi.mock('@inertiajs/react', () => ({
         method?: string;
         className?: string;
     }) => {
-        // Strip Inertia-only props before rendering a DOM form.
-        void props;
-
+        // Only DOM-safe props are read, so Inertia-only ones never reach the form.
         return (
             <form
                 action={action}
@@ -131,10 +128,24 @@ describe('NotificationBell', () => {
 
         expect(
             screen.getByRole('button', {
-                name: 'Notifications, :count unread',
+                name: /Notifications, \d+ unread/,
             }),
         ).toBeInTheDocument();
         expect(screen.getByText('3')).toBeInTheDocument();
+    });
+
+    it('renders the unread count as a corner pip on the bell', () => {
+        pageProps.notifications = summary({ unread_count: 1 });
+
+        render(<NotificationBell />);
+
+        const pip = screen.getByText('1');
+
+        expect(pip.tagName).toBe('SPAN');
+        expect(pip.className).toContain('absolute');
+        expect(pip.className).toContain('rounded-full');
+        expect(pip.className).toContain('bg-destructive');
+        expect(pip.className).not.toContain('bg-destructive/10');
     });
 
     it('caps the displayed badge count at 99+', () => {
@@ -173,7 +184,7 @@ describe('NotificationBell', () => {
 
         const dialog = testUtilUser.createTester('Dialog', {
             root: screen.getByRole('button', {
-                name: 'Notifications, :count unread',
+                name: /Notifications, \d+ unread/,
             }),
             overlayType: 'popover',
         });
@@ -236,7 +247,7 @@ describe('NotificationBell', () => {
 
         const dialog = testUtilUser.createTester('Dialog', {
             root: screen.getByRole('button', {
-                name: 'Notifications, :count unread',
+                name: /Notifications, \d+ unread/,
             }),
             overlayType: 'popover',
         });

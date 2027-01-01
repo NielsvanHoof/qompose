@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { PortalDocumentRequest } from '@/features/document-requests/types';
 import { mockUseTranslation } from '@/test/mocks';
 
@@ -40,6 +40,7 @@ function request(
         answer_text: null,
         answer_boolean: null,
         answer_option_ids: null,
+        is_carried_forward: false,
         uploaded_documents: [],
         configuration: {
             is_required: true,
@@ -64,19 +65,26 @@ describe('portal answer controls', () => {
 
         // One group with roving focus, rather than N independent forms.
         expect(screen.getAllByRole('radio')).toHaveLength(2);
-        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('button')).toHaveLength(1);
     });
 
-    it('saves as soon as a choice is picked, posting the option id', async () => {
+    it('waits for an explicit submit, so a stray tap is not an answer', async () => {
         const user = userEvent.setup();
         render(
             <PortalChoiceDocumentAnswer documentRequest={request({ id: 1 })} />,
         );
 
+        expect(
+            screen.getByRole('button', { name: 'Submit answer' }),
+        ).toBeDisabled();
+
         const byEmail = screen.getByRole('radio', { name: 'By email' });
         await user.click(byEmail);
 
-        expect(submit).toHaveBeenCalledTimes(1);
+        expect(submit).not.toHaveBeenCalled();
+        expect(
+            screen.getByRole('button', { name: 'Submit answer' }),
+        ).toBeEnabled();
         expect(byEmail).toBeChecked();
         expect(byEmail).toHaveAttribute('name', 'answer_option_ids[]');
         expect(byEmail).toHaveAttribute('value', 'opt-b');
@@ -95,7 +103,7 @@ describe('portal answer controls', () => {
         expect(screen.getByRole('radio', { name: 'By post' })).toBeChecked();
     });
 
-    it('renders yes/no as radios and submits on pick', async () => {
+    it('renders yes/no as radios with an explicit submit', async () => {
         const user = userEvent.setup();
         render(
             <PortalBooleanDocumentAnswer
@@ -108,7 +116,10 @@ describe('portal answer controls', () => {
 
         await user.click(yes);
 
-        expect(submit).toHaveBeenCalledTimes(1);
+        expect(submit).not.toHaveBeenCalled();
+        expect(
+            screen.getByRole('button', { name: 'Submit answer' }),
+        ).toBeEnabled();
         expect(yes).toHaveAttribute('name', 'answer_boolean');
         expect(yes).toHaveAttribute('value', '1');
     });
@@ -134,6 +145,7 @@ describe('portal answer controls', () => {
                 documentRequest={request({
                     id: 3,
                     type: 'multi_select',
+                    status: 'submitted',
                     answer_option_ids: ['opt-a'],
                 })}
             />,

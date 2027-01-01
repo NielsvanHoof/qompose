@@ -2,8 +2,8 @@ import { Form, router, useHttp } from '@inertiajs/react';
 import { Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import QuestionnaireChecklistDraftController from '@/actions/App/Questionnaires/Http/Controllers/QuestionnaireChecklistDraftController';
-import QuestionnaireTemplateItemController from '@/actions/App/Questionnaires/Http/Controllers/QuestionnaireTemplateItemController';
+import QuestionnaireChecklistDraftController from '@/actions/App/Questionnaires/Http/Controllers/ChecklistDraft/QuestionnaireChecklistDraftController';
+import QuestionnaireTemplateItemController from '@/actions/App/Questionnaires/Http/Controllers/Templates/QuestionnaireTemplateItemController';
 import SortableList from '@/components/data/sortable/sortable-list';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import EmptyState from '@/components/primitives/empty-state';
@@ -27,6 +27,7 @@ import type {
     TemplateItem,
 } from '@/features/questionnaires/types';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
+import { useAiFeatureEnabled } from '@/hooks/use-firm-settings';
 import { useTranslation } from '@/hooks/use-translation';
 
 type NewItemDefaults = {
@@ -55,6 +56,7 @@ export default function TemplateItemEditor({
 }) {
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
+    const checklistDraftEnabled = useAiFeatureEnabled('checklist_draft');
     const { post, setData } = useHttp({
         item_ids: [] as number[],
     });
@@ -296,7 +298,7 @@ export default function TemplateItemEditor({
                                 <div>
                                     <p className="font-medium">{item.title}</p>
                                     {item.instructions && (
-                                        <p className="mt-1 text-sm text-muted-foreground">
+                                        <p className="text-muted-foreground mt-1 text-sm">
                                             {item.instructions}
                                         </p>
                                     )}
@@ -307,7 +309,7 @@ export default function TemplateItemEditor({
                 />
             )}
 
-            {canManage && (
+            {canManage && checklistDraftEnabled && (
                 <div className="space-y-3 rounded-md border border-dashed p-4">
                     <Field>
                         <FieldLabel htmlFor="checklist-draft-description">
@@ -348,7 +350,7 @@ export default function TemplateItemEditor({
                     {suggestions.length > 0 && (
                         <>
                             <div className="flex items-center justify-between gap-2">
-                                <p className="text-sm text-muted-foreground">
+                                <p className="text-muted-foreground text-sm">
                                     {t(':count suggestions', {
                                         count: suggestions.length,
                                     })}
@@ -378,7 +380,7 @@ export default function TemplateItemEditor({
                                 {suggestions.map((item) => (
                                     <li
                                         key={`${item.type}:${item.title}:${item.instructions}`}
-                                        className="flex items-start justify-between gap-3 rounded-md border bg-muted/20 p-3"
+                                        className="bg-muted/20 flex items-start justify-between gap-3 rounded-md border p-3"
                                     >
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
@@ -393,7 +395,7 @@ export default function TemplateItemEditor({
                                                     {item.title}
                                                 </p>
                                             </div>
-                                            <p className="text-sm text-muted-foreground">
+                                            <p className="text-muted-foreground text-sm">
                                                 {item.instructions}
                                             </p>
                                         </div>

@@ -43,22 +43,20 @@ export default function QuestionnaireBuilderCanvas({
     return (
         <section
             className="flex h-full min-h-0 min-w-0 flex-col"
-            aria-label={t('Client form canvas')}
+            aria-label={t('Client form')}
         >
             {/* Sticky toolbar stays visible while the field list scrolls. */}
-            <div className="sticky top-0 z-10 mb-3 space-y-1 bg-background/95 pb-2 backdrop-blur-sm">
+            <div className="bg-background/95 sticky top-0 z-10 mb-3 space-y-1 pb-2 backdrop-blur-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="text-sm font-semibold tracking-tight text-pretty">
                         {t('Client form')}
                     </h3>
-                    <p className="font-data text-xs text-muted-foreground">
+                    <p className="font-data text-muted-foreground text-xs">
                         {t(':count fields', { count: items.length })}
                     </p>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                    {t(
-                        'This is the form the client will fill in. Drag components here to build it.',
-                    )}
+                <p className="text-muted-foreground text-xs">
+                    {t('Build the client form by dragging fields here.')}
                 </p>
             </div>
 
@@ -74,9 +72,9 @@ export default function QuestionnaireBuilderCanvas({
                 {isEmpty ? (
                     <EmptyState
                         variant="panel"
-                        title={t('Drop a component to start the form')}
+                        title={t('Drop a field to start the form')}
                         description={t(
-                            'Drag from the Components panel, or add one below to get started.',
+                            'Pick a field from the left, or add one below.',
                         )}
                         action={
                             canEdit ? (

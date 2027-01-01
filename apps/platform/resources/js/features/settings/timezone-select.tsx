@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import type { Key } from 'react-aria-components';
-import TimezoneController from '@/actions/App/Accounts/Http/Controllers/TimezoneController';
+import TimezoneController from '@/actions/App/Accounts/Http/Controllers/Localization/TimezoneController';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
     Select,
@@ -60,7 +60,7 @@ export default function TimezoneSelect() {
                 <SelectTrigger id="timezone" className="w-full sm:w-80">
                     <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="space-y-1 bg-background p-1">
+                <SelectContent className="bg-background space-y-1 p-1">
                     <SelectGroup>
                         {available_timezones.map((option) => (
                             <SelectItem

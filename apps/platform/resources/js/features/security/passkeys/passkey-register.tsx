@@ -11,11 +11,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/hooks/use-translation';
 
-type Props = {
+type PasskeyRegistrationProps = {
     onSuccess: () => void;
 };
 
-export default function PasskeyRegistration({ onSuccess }: Props) {
+export default function PasskeyRegistration({
+    onSuccess,
+}: PasskeyRegistrationProps) {
     const { t } = useTranslation();
     const [name, setName] = useState(() => {
         const ua = navigator.userAgent;
@@ -70,7 +72,7 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
 
     if (!isSupported) {
         return (
-            <div className="text-sm text-muted-foreground">
+            <div className="text-muted-foreground text-sm">
                 {t('Passkeys are not supported in this browser.')}
             </div>
         );
@@ -87,7 +89,7 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
     return (
         <form
             onSubmit={handleSubmit}
-            className="rounded-lg border border-border bg-muted/50 p-4"
+            className="border-border bg-muted/50 rounded-lg border p-4"
         >
             <FieldGroup className="gap-4">
                 <Field data-invalid={Boolean(error)}>

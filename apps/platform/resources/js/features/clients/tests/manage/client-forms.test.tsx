@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
@@ -97,7 +97,9 @@ describe('CreateClientForm', () => {
 
         // A second submit would create a duplicate client, and the request is
         // fast enough that an impatient double-click is realistic.
-        expect(screen.getByRole('button', { name: /Create client/ })).toBeDisabled();
+        expect(
+            screen.getByRole('button', { name: /Create client/ }),
+        ).toBeDisabled();
     });
 });
 
@@ -105,7 +107,12 @@ describe('EditClientForm', () => {
     it('targets the specific client and spoofs PATCH', () => {
         render(
             <EditClientForm
-                client={{ id: 42, name: 'Ada', email: 'ada@example.com' }}
+                client={{
+                    id: 42,
+                    name: 'Ada',
+                    email: 'ada@example.com',
+                    locale: 'nl',
+                }}
             />,
         );
 
@@ -121,7 +128,12 @@ describe('EditClientForm', () => {
     it('opens with the client already filled in', () => {
         render(
             <EditClientForm
-                client={{ id: 42, name: 'Ada', email: 'ada@example.com' }}
+                client={{
+                    id: 42,
+                    name: 'Ada',
+                    email: 'ada@example.com',
+                    locale: 'nl',
+                }}
             />,
         );
 
@@ -130,6 +142,9 @@ describe('EditClientForm', () => {
         expect(screen.getByLabelText('Name')).toHaveValue('Ada');
         expect(screen.getByLabelText('Email address')).toHaveValue(
             'ada@example.com',
+        );
+        expect(document.querySelector('select[name="locale"]')).toHaveValue(
+            'nl',
         );
     });
 });

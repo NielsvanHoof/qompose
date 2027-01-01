@@ -11,8 +11,11 @@ use App\Pipelines\Enums\PipelineStatus;
 use App\Pipelines\Enums\PipelineStepKey;
 use App\Pipelines\Models\Pipeline;
 use App\Pipelines\Models\PipelineStep;
+use App\Pipelines\Support\PipelineState;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
+use Spatie\Multitenancy\Events\MadeTenantCurrentEvent;
 
 covers(MonitorPipelinesCommand::class);
 
@@ -57,6 +60,80 @@ test('pipelines:monitor marks an inactive run stuck without touching another ten
         ->toBe(PipelineStatus::Stuck)
         ->and(Pipeline::queryWithoutTenantScope()->findOrFail($fresh->id)->status)
         ->toBe(PipelineStatus::Running);
+});
+
+test('pipelines:monitor marks a queued run that never started as stuck', function (int $createdMinutesAgo, ?int $activeMinutesAgo): void {
+    ['tenant' => $tenant] = provisionWorkspace();
+
+    $lost = monitoredPipeline($tenant, PipelineStatus::Pending, [
+        'created_at' => now()->subMinutes($createdMinutesAgo),
+        'last_activity_at' => $activeMinutesAgo === null ? null : now()->subMinutes($activeMinutesAgo),
+    ]);
+
+    Artisan::call('pipelines:monitor');
+
+    expect(Artisan::output())->toContain('Marked stuck: 1.')
+        ->and($lost->refresh()->status)->toBe(PipelineStatus::Stuck)
+        ->and($lost->error_code)->toBe('pipeline_inactive');
+})->with([
+    'first attempt' => [60, null],
+    'retried attempt' => [1440, 60],
+]);
+
+test('pipelines:monitor leaves a recently queued run alone', function (int $createdMinutesAgo, ?int $activeMinutesAgo): void {
+    ['tenant' => $tenant] = provisionWorkspace();
+
+    $waiting = monitoredPipeline($tenant, PipelineStatus::Pending, [
+        'created_at' => now()->subMinutes($createdMinutesAgo),
+        'last_activity_at' => $activeMinutesAgo === null ? null : now()->subMinutes($activeMinutesAgo),
+    ]);
+
+    Artisan::call('pipelines:monitor');
+
+    expect($waiting->refresh()->status)->toBe(PipelineStatus::Pending);
+})->with([
+    'first attempt' => [5, null],
+    'retried attempt' => [1440, 5],
+]);
+
+test('a delayed job still resumes a run that was marked stuck while queued', function (): void {
+    ['tenant' => $tenant] = provisionWorkspace();
+
+    $delayed = monitoredPipeline($tenant, PipelineStatus::Pending, ['created_at' => now()->subHour()]);
+
+    Artisan::call('pipelines:monitor');
+    expect($delayed->refresh()->status)->toBe(PipelineStatus::Stuck);
+
+    actingInWorkspace($tenant);
+    resolve(PipelineState::class)->start($delayed, PipelineStepKey::Submit);
+
+    expect($delayed->refresh()->status)->toBe(PipelineStatus::Running)
+        ->and($delayed->error_code)->toBeNull();
+});
+
+test('pipelines:monitor does not enter idle tenants', function (): void {
+    ['tenant' => $busy] = provisionWorkspace('Busy Firm');
+    ['tenant' => $idle] = provisionWorkspace('Idle Firm');
+
+    monitoredPipeline($busy, PipelineStatus::Running, [
+        'current_stage' => PipelineStepKey::Submit,
+        'started_at' => now()->subHours(2),
+        'last_activity_at' => now()->subHours(2),
+    ]);
+
+    // Drop leftover current tenant so makeCurrent actually fires for $busy,
+    // and so execute()'s finally block does not restore $idle as current.
+    Tenant::forgetCurrent();
+    Event::fake([MadeTenantCurrentEvent::class]);
+
+    Artisan::call('pipelines:monitor');
+
+    Event::assertDispatched(fn (MadeTenantCurrentEvent $event): bool => $event->tenant->is($busy));
+    Event::assertNotDispatched(
+        MadeTenantCurrentEvent::class,
+        fn (MadeTenantCurrentEvent $event): bool => $event->tenant->is($idle),
+    );
+    expect(Artisan::output())->toContain('Marked stuck: 1.');
 });
 
 /**

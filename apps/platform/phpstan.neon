@@ -1,8 +1,8 @@
 includes:
     - vendor/larastan/larastan/extension.neon
     - vendor/nesbot/carbon/extension.neon
-    - vendor/phpstan/phpstan-strict-rules/rules.neon
-    - vendor/ekino/phpstan-banned-code/extension.neon
+    - phpstan-strict-rules.neon
+    - phpstan-banned-code.neon
     - vendor/pestphp/pest-plugin-phpstan/extension.neon
 
 parameters:
@@ -34,3 +34,10 @@ parameters:
         -
             identifier: argument.type
             message: '#expects array<model property of .+>, array<string, mixed> given#'
+
+        # Larastan 3.16 marks builder methods reached through a relation (eager-load
+        # closures) as static. They are instance methods on Eloquent\Builder, so the
+        # strict-rules finding is a false positive.
+        -
+            identifier: staticMethod.dynamicCall
+            message: '#^Dynamic call to static method Illuminate\\Database\\Eloquent\\Builder<.+>::(with|withTrashed|select|orderBy|oldest|latest)\(\)\.$#'

@@ -1,7 +1,8 @@
 import { loadPlatformConfig } from "./config.js";
-import { createOcrAlarms } from "./shared/alarms.js";
+import { createDocumentScanAlarms, createOcrAlarms } from "./shared/alarms.js";
 import { createAuditTrail } from "./shared/auditTrail.js";
 import { createDatabase } from "./shared/database.js";
+import { createDocumentScanHandler } from "./shared/documentScanHandler.js";
 import { createPlatformDns } from "./shared/dns.js";
 import { createDocumentInfrastructure } from "./shared/documents.js";
 import {
@@ -31,7 +32,7 @@ import { createApplicationAccessManagedPolicy } from "./shared/policies.js";
  * never branch on the environment name. See src/environments/settings.ts.
  *
  * Compute (ECS/ALB/edge/cache) was removed in TASK-43.3 — Laravel Cloud owns the
- * application runtime. This program is the data plane plus public RDS.
+ * application runtime. This program is the data plane; RDS is optional per stack.
  */
 
 const config = loadPlatformConfig();
@@ -41,10 +42,22 @@ const { settings } = environment;
 // --- Data plane: documents, OCR, transcription ---
 const ocrEncryption = createOcrEncryption(config);
 const documents = createDocumentInfrastructure(config, ocrEncryption.encryptionKey);
+/*
+ * The only compute in this stack. Renders a thumbnail once GuardDuty has
+ * declared a document clean, and reports every verdict back over SQS — which is
+ * what gives the application a queryable scan state instead of a tag it can
+ * only read at download time.
+ */
+const scanHandler = createDocumentScanHandler(
+  config,
+  documents,
+  ocrEncryption.encryptionKey,
+);
 // One managed policy for the Sail / Laravel Cloud IAM user (inline user policies are too small).
 const accessPolicy = createApplicationAccessManagedPolicy(
   config,
   documents,
+  scanHandler,
   ocrEncryption.encryptionKey,
 );
 /*
@@ -54,6 +67,7 @@ const accessPolicy = createApplicationAccessManagedPolicy(
  */
 const alerting = createOperationsAlerting(config, ocrEncryption.encryptionKey);
 createOcrAlarms(config, documents, alerting.topic);
+createDocumentScanAlarms(config, scanHandler, alerting.topic);
 
 /*
  * Client uploads are scanned before staff can open them, and every object read is
@@ -75,9 +89,10 @@ const mail = createMail(config);
 const dns = createPlatformDns(config, mail);
 
 /*
- * Long-lived credentials belong to exactly one environment (decision-3), and
- * scripts/sync-ocr-credentials.sh reads the `local` stack. A second key elsewhere
- * would be a standing credential with nothing consuming it.
+ * Long-lived credentials belong to each non-production data-plane stack that
+ * runs real OCR (`local` for Sail, `staging` for Laravel Cloud). Production
+ * stays off until it gets its own stack. Never share one SQS completion queue
+ * across environments — see infra/README.md.
  */
 const operator = settings.applicationUserAccess
   ? createOcrOperatorAccess(config, accessPolicy, mail.sendPolicy)
@@ -87,8 +102,8 @@ const credentials = operator === undefined
   : exportOcrOperatorCredentials(operator);
 
 /*
- * VPC + public RDS when the database is on. Every deployed environment turns
- * this on so Laravel Cloud can reach Postgres over the internet.
+ * VPC + public RDS when `databaseEnabled` is true (production, staging).
+ * Local Sail uses Docker Postgres and skips this block.
  */
 const dataStore = settings.databaseEnabled
   ? (() => {
@@ -125,6 +140,13 @@ export const ocrEncryptionKeyArn = ocrEncryption.encryptionKey.arn;
 export const malwareProtectionPlanId = malwareProtection.plan.id;
 export const malwareFindingsRuleName = malwareProtection.findingsRule.name;
 export const auditTrailName = auditTrail.trail.name;
+
+// Document scan handler (thumbnails + verdicts)
+export const scanHandlerFunctionName = scanHandler.function.name;
+export const scanResultsQueueUrl = scanHandler.resultsQueue.url;
+export const scanResultsDeadLetterQueueUrl = scanHandler.resultsDeadLetterQueue.url;
+export const scanDeliveryDeadLetterQueueUrl = scanHandler.deliveryDeadLetterQueue.url;
+export const scanResultRuleName = scanHandler.scanResultRule.name;
 export const auditLogBucketName = auditTrail.logBucket.bucket;
 
 // Identities

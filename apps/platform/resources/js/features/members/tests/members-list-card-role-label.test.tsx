@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { RoleOption, WorkspaceMember } from '@/features/members/types';
 
 vi.mock('@/hooks/use-translation', () => ({
@@ -31,7 +31,7 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 vi.mock(
-    '@/actions/App/Tenancy/Http/Controllers/WorkspaceMemberController',
+    '@/actions/App/Tenancy/Http/Controllers/Members/WorkspaceMemberController',
     () => {
         const form = () => ({ action: '/members/1', method: 'post' as const });
 

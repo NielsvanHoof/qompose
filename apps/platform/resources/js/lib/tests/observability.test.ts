@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import * as Sentry from '@sentry/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     initializeObservability,
     redactBreadcrumb,
@@ -122,7 +122,7 @@ describe('stampPageContext', () => {
     });
 
     it('identifies the user by id and nothing else', () => {
-        stampPageContext('dossiers/show', {
+        stampPageContext('workspaces/dossiers/show', {
             auth: { user: { id: 42 } },
             current_firm: { slug: 'acme' },
         });
@@ -139,7 +139,7 @@ describe('stampPageContext', () => {
     });
 
     it('tags the firm and the page component', () => {
-        stampPageContext('dossiers/show', {
+        stampPageContext('workspaces/dossiers/show', {
             auth: { user: { id: 42 } },
             current_firm: { slug: 'acme' },
         });
@@ -147,7 +147,7 @@ describe('stampPageContext', () => {
         expect(Sentry.setTag).toHaveBeenCalledWith('workspace', 'acme');
         expect(Sentry.setTag).toHaveBeenCalledWith(
             'inertia_component',
-            'dossiers/show',
+            'workspaces/dossiers/show',
         );
     });
 
@@ -205,6 +205,19 @@ describe('initializeObservability', () => {
         );
     });
 
+    it('keeps transaction events, the only mode where beforeSendTransaction redacts', () => {
+        vi.stubEnv('VITE_SENTRY_DSN', 'https://public@o1.ingest.sentry.io/2');
+        vi.stubEnv('DEV', false);
+
+        initializeObservability();
+
+        // Streamed spans skip beforeSendTransaction without an error, which
+        // would ship live portal tokens in span names.
+        expect(Sentry.init).toHaveBeenCalledWith(
+            expect.objectContaining({ traceLifecycle: 'static' }),
+        );
+    });
+
     it('disables tracing when no sample rate is configured', () => {
         vi.stubEnv('VITE_SENTRY_DSN', 'https://public@o1.ingest.sentry.io/2');
         vi.stubEnv('DEV', false);
@@ -239,7 +252,7 @@ describe('initializeObservability', () => {
         onNavigate?.({
             detail: {
                 page: {
-                    component: 'dossiers/show',
+                    component: 'workspaces/dossiers/show',
                     props: {
                         auth: { user: { id: 7 } },
                         current_firm: { slug: 'acme' },
@@ -252,7 +265,7 @@ describe('initializeObservability', () => {
         expect(Sentry.setTag).toHaveBeenCalledWith('workspace', 'acme');
         expect(Sentry.setTag).toHaveBeenCalledWith(
             'inertia_component',
-            'dossiers/show',
+            'workspaces/dossiers/show',
         );
     });
 

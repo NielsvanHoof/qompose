@@ -116,18 +116,29 @@ return [
     ],
 
     /*
-     * When set to true, the method for checking permissions will be registered on the gate.
-     * Set this to false if you want to implement custom logic for checking permissions.
+     * Spatie's Gate::before looks up every ability as a permission name, so
+     * policy methods such as viewAny throw PermissionDoesNotExist (and log a
+     * missing translation for the vendor exception copy) on every authorize().
+     * TenancyServiceProvider registers a Gate::before that only handles names
+     * in PermissionRegistry, plus the support-session overlay.
      */
 
-    'register_permission_check_method' => true,
+    'register_permission_check_method' => false,
 
     /*
      * When set to true, Laravel\Octane\Events\OperationTerminated event listener will be registered
      * this will refresh permissions on every TickTerminated, TaskTerminated and RequestTerminated
      * NOTE: This should not be needed in most cases, but an Octane/Vapor combination benefited from it.
+     *
+     * Required here. PermissionRegistrar is a per-worker singleton that holds the
+     * whole permission collection in memory, and forgetCachedPermissions() only
+     * clears the Redis key plus the worker that called it. Provisioning a firm
+     * (SyncTenantRolesAction) therefore leaves every other FrankenPHP worker with
+     * a collection that predates the new tenant's roles, so the owner's very first
+     * dashboard visits alternate 200/403 depending on which worker answers, until
+     * the workers happen to recycle.
      */
-    'register_octane_reset_listener' => false,
+    'register_octane_reset_listener' => true,
 
     /*
      * Events will fire when a role or permission is assigned/unassigned:

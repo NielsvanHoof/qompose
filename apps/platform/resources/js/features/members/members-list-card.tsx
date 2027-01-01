@@ -1,6 +1,6 @@
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
-import WorkspaceMemberController from '@/actions/App/Tenancy/Http/Controllers/WorkspaceMemberController';
+import WorkspaceMemberController from '@/actions/App/Tenancy/Http/Controllers/Members/WorkspaceMemberController';
 import IndexList from '@/components/data/index-list';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import EmptyState from '@/components/primitives/empty-state';
@@ -103,7 +103,7 @@ export default function MembersListCard({
                                                 ? ` (${t('you')})`
                                                 : ''}
                                         </p>
-                                        <p className="text-sm text-muted-foreground">
+                                        <p className="text-muted-foreground text-sm">
                                             {member.email}
                                             {member.status === 'suspended'
                                                 ? ` · ${t('Suspended')}`

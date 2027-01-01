@@ -40,9 +40,9 @@ use Spatie\Activitylog\Models\Activity as SpatieActivity;
  * @method static Builder<static>|Activity forSubject(Model $subject)
  * @method static Builder<static>|Activity forTenant(Tenant $tenant)
  * @method static Builder<static>|Activity inLog(array<int, string>|string ...$logNames)
- * @method static Builder<static>|Activity newModelQuery()
- * @method static Builder<static>|Activity newQuery()
- * @method static Builder<static>|Activity query()
+ * @method static Builder<static> newModelQuery()
+ * @method static Builder<static> newQuery()
+ * @method static Builder<static> query()
  * @method static Builder<static>|Activity whereAttributeChanges($value)
  * @method static Builder<static>|Activity whereCauserId($value)
  * @method static Builder<static>|Activity whereCauserType($value)
@@ -101,12 +101,14 @@ final class Activity extends SpatieActivity
      * $wheres), not a searchable key. DatabaseEngine LIKEs every key here, so
      * putting tenant_id in this array would make a search of "1" match tenant 12.
      *
-     * @return array{id: int, description: string, event: string}
+     * Omit integer `id` too: Postgres has no bigint ILIKE, so a description
+     * search would 500 the activity index.
+     *
+     * @return array{description: string, event: string}
      */
     public function toSearchableArray(): array
     {
         return [
-            'id' => $this->id,
             'description' => $this->description ?? '',
             'event' => $this->event ?? '',
         ];
@@ -129,8 +131,8 @@ final class Activity extends SpatieActivity
     }
 
     /**
-     * @param  Builder<Activity>  $query
-     * @return Builder<Activity>
+     * @param  Builder<self>  $query
+     * @return Builder<self>
      */
     #[Scope]
     protected function forTenant(Builder $query, Tenant $tenant): Builder

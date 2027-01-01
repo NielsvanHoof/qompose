@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 use App\Accounts\Models\User;
 use App\Clients\Models\Client;
-use App\Dossiers\Actions\CompleteDossierAction;
 use App\Dossiers\Actions\DocumentRequests\ReviewDocumentRequestAction;
 use App\Dossiers\Actions\DocumentRequests\SubmitStaffQuestionnaireAnswerAction;
-use App\Dossiers\Actions\DocumentRequests\UploadStaffDocumentAction;
+use App\Dossiers\Actions\Lifecycle\CompleteDossierAction;
+use App\Dossiers\Actions\UploadedDocuments\UploadStaffDocumentAction;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Support\DossierLocks;
-use App\Dossiers\Transitions\DossierTransitions;
+use App\Dossiers\Transitions\Lifecycle\DossierTransitions;
 use App\Questionnaires\Enums\QuestionnaireItemType;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 covers(DossierLocks::class);
@@ -130,7 +131,7 @@ test('a staff upload reads the dossier before the document request', function ()
     expect($order)->toBe(['dossiers', 'document_requests']);
 });
 
-test('reviewing a document request never reaches for the dossier row', function (): void {
+test('approving a document request never reaches for the dossier row', function (): void {
     $documentRequest = DocumentRequest::factory()->create([
         'tenant_id' => $this->tenant->id,
         'dossier_id' => $this->dossier->id,
@@ -145,4 +146,20 @@ test('reviewing a document request never reaches for the dossier row', function 
     // wrong order that deadlocks. Asserting the dossier is absent keeps a
     // future change from quietly adding the second half of a cycle here.
     expect($order)->toBe(['document_requests']);
+});
+
+test('rejecting a document request locks the dossier before the item and the new grant', function (): void {
+    Notification::fake();
+
+    $documentRequest = DocumentRequest::factory()->create([
+        'tenant_id' => $this->tenant->id,
+        'dossier_id' => $this->dossier->id,
+        'type' => QuestionnaireItemType::Boolean,
+        'status' => DocumentRequestStatus::Submitted,
+    ]);
+
+    $order = lockedTableOrder(fn () => resolve(ReviewDocumentRequestAction::class)
+        ->handle($documentRequest, $this->staff, DocumentRequestStatus::Rejected, 'Please redo.'));
+
+    expect($order)->toBe(['dossiers', 'document_requests', 'client_access_grants']);
 });

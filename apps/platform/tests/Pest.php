@@ -2,33 +2,43 @@
 
 declare(strict_types=1);
 
+use App\Accounts\Actions\Profile\CreateNewUser;
+use App\Accounts\Actions\Security\ResetUserPassword;
 use App\Accounts\Models\User;
 use App\Audit\Actions\LogTenantActivityAction;
 use App\Audit\Models\Activity;
-use App\ClientPortal\Actions\CreateClientAccessGrantAction;
+use App\ClientPortal\Actions\Access\CreateClientAccessGrantAction;
+use App\ClientPortal\Actions\Access\IssueClientPortalLinkAction;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\Clients\Models\Client;
+use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
 use App\Dossiers\Enums\UploadPurpose;
+use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
-use App\Dossiers\Support\StagedUpload;
-use App\Dossiers\Support\UploadTicket;
+use App\Dossiers\Support\Uploads\StagedUpload;
+use App\Dossiers\Support\Uploads\UploadTicket;
 use App\Platform\Http\Middleware\HandleInertiaRequests;
-use App\Reporting\Queries\ActivityLogRowMapper;
+use App\Platform\Jobs\DataSubject\GenerateDataSubjectExportJob;
+use App\Questionnaires\Enums\QuestionnaireItemType;
+use App\Reporting\Queries\ActivityLog\ActivityLogRowMapper;
 use App\Shared\Http\Controllers\Controller;
 use App\Shared\Queries\PaginatedIndexQuery;
-use App\Tenancy\Actions\ProvisionTenantAction;
+use App\Tenancy\Actions\Provisioning\ProvisionTenantAction;
 use App\Tenancy\Enums\Role;
 use App\Tenancy\Enums\TenantMembershipStatus;
 use App\Tenancy\Models\Tenant;
 use App\Tenancy\Models\TenantMembership;
+use Carbon\CarbonInterface;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Support\Header;
+use Laravel\Ai\Embeddings;
 use Tests\TestCase;
 
 /*
@@ -45,7 +55,12 @@ use Tests\TestCase;
 // Feature tests hit the database by default; individual files must not re-declare this.
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
-    ->in('Feature');
+    ->beforeEach(function (): void {
+        // UploadedDocument::searchable() embeds overview text. PHPUnit uses
+        // the collection driver, but toSearchableEmbedding() still runs.
+        Embeddings::fake();
+    })
+    ->in('Feature', 'Browser');
 
 // Model unit tests need the Laravel app for Eloquent, but not the database.
 // The rest of Unit/ stays pure PHP (file inspection, mappers, config checks) — Unit tests
@@ -58,7 +73,12 @@ pest()->presets()->custom('qompose', fn (): array => [
     expect('App')
         ->toUseStrictTypes(),
 
+    // Layer-first domains (`App\Clients\Actions`) and Dossiers
+    // layer-then-concern (`App\Dossiers\Actions\Lifecycle`) must both match.
     expect('App\*\Actions')
+        ->classes()
+        ->toBeFinal(),
+    expect('App\*\Actions\*')
         ->classes()
         ->toBeFinal(),
 
@@ -69,6 +89,13 @@ pest()->presets()->custom('qompose', fn (): array => [
         ->ignoring([
             'App\Accounts\Actions',
         ]),
+    expect('App\*\Actions\*')
+        ->classes()
+        ->toHaveSuffix('Action')
+        ->ignoring([
+            CreateNewUser::class,
+            ResetUserPassword::class,
+        ]),
 
     expect('App\*\Actions')
         ->classes()
@@ -76,6 +103,13 @@ pest()->presets()->custom('qompose', fn (): array => [
         ->ignoring([
             'App\Accounts\Actions',
             LogTenantActivityAction::class,
+        ]),
+    expect('App\*\Actions\*')
+        ->classes()
+        ->toHaveMethod('handle')
+        ->ignoring([
+            CreateNewUser::class,
+            ResetUserPassword::class,
         ]),
 
     expect('App\*\Actions')
@@ -85,9 +119,23 @@ pest()->presets()->custom('qompose', fn (): array => [
             'App\Accounts\Actions',
             LogTenantActivityAction::class,
         ]),
+    expect('App\*\Actions\*')
+        ->classes()
+        ->not->toHaveMethod('__invoke')
+        ->ignoring([
+            CreateNewUser::class,
+            ResetUserPassword::class,
+        ]),
 
     // Read models end in Query; Spatie filters and row mappers are not Queries.
     expect('App\*\Queries')
+        ->classes()
+        ->toHaveSuffix('Query')
+        ->ignoring([
+            'App\Shared\Queries\Filters',
+            ActivityLogRowMapper::class,
+        ]),
+    expect('App\*\Queries\*')
         ->classes()
         ->toHaveSuffix('Query')
         ->ignoring([
@@ -103,12 +151,26 @@ pest()->presets()->custom('qompose', fn (): array => [
             'App\Shared\Queries\Filters',
             ActivityLogRowMapper::class,
         ]),
+    expect('App\*\Queries\*')
+        ->classes()
+        ->toHaveMethod('handle')
+        ->ignoring([
+            'App\Shared\Queries\Filters',
+            ActivityLogRowMapper::class,
+        ]),
 
     expect('App\*\Queries')
         ->classes()
         ->not->toHaveMethod('__invoke')
         ->ignoring([
             PaginatedIndexQuery::class,
+            'App\Shared\Queries\Filters',
+            ActivityLogRowMapper::class,
+        ]),
+    expect('App\*\Queries\*')
+        ->classes()
+        ->not->toHaveMethod('__invoke')
+        ->ignoring([
             'App\Shared\Queries\Filters',
             ActivityLogRowMapper::class,
         ]),
@@ -119,6 +181,13 @@ pest()->presets()->custom('qompose', fn (): array => [
         ->ignoring([
             PaginatedIndexQuery::class,
         ]),
+    expect('App\*\Queries\*')
+        ->classes()
+        ->toBeFinal()
+        ->ignoring([
+            'App\Shared\Queries\Filters',
+            ActivityLogRowMapper::class,
+        ]),
 
     expect(Controller::class)
         ->toBeAbstract(),
@@ -126,6 +195,11 @@ pest()->presets()->custom('qompose', fn (): array => [
     // Per-controller action contracts live in tests/Unit/ControllerActionsTest.php;
     // one global allowlist here permitted any listed name on every controller.
     expect('App\*\Http\Controllers')
+        ->classes()
+        ->toExtend(Controller::class)
+        ->toHaveSuffix('Controller')
+        ->ignoring(Controller::class),
+    expect('App\*\Http\Controllers\*')
         ->classes()
         ->toExtend(Controller::class)
         ->toHaveSuffix('Controller')
@@ -144,7 +218,7 @@ pest()->presets()->custom('qompose', fn (): array => [
     | domains from decaying back into one big namespace.
     |
     |   L0  Shared
-    |   L1  Accounts
+    |   L1  Accounts, Integrations
     |   L2  Tenancy
     |   L3  Questionnaires
     |   L4  Clients, Dossiers, DocumentProcessing, AudioProcessing, Pipelines
@@ -153,6 +227,10 @@ pest()->presets()->custom('qompose', fn (): array => [
     |
     |   Cross-cutting: Audit — any domain may log activity; Audit itself may
     |   only reach Accounts and Tenancy (enforced separately below).
+    |
+    | Integrations is an L1 sibling of Accounts (OAuth connections / Socialite).
+    | Login needs the token vault; calendar product UI stays higher and calls
+    | Integrations. Accounts and User may reach Integrations; Shared must not.
     |
     | Several pairs share a layer because their dependency really is mutual, and
     | pretending otherwise only produced permanent "debt" entries:
@@ -192,6 +270,7 @@ pest()->presets()->custom('qompose', fn (): array => [
             'App\Clients',
             'App\Dossiers',
             'App\DocumentProcessing',
+            'App\Integrations',
             'App\Pipelines',
             'App\WorkspaceNotifications',
             'App\Platform',
@@ -202,6 +281,7 @@ pest()->presets()->custom('qompose', fn (): array => [
 
     // User is the cross-domain hub, so it is ignored here and constrained
     // separately below. Audit is cross-cutting and deliberately absent.
+    // Integrations is an L1 sibling — Accounts may use the OAuth token vault.
     expect('App\Accounts')
         ->not->toUse([
             'App\AudioProcessing',
@@ -221,6 +301,7 @@ pest()->presets()->custom('qompose', fn (): array => [
     // The one class allowed to reach up, and only as far as Tenancy: Eloquent
     // relations plus the SupportSessionState contract. Without this, ignoring
     // User above would let any upward dependency hide inside the hub.
+    // Integrations is L1 sibling — User::oauthConnections() may import it.
     expect(User::class)
         ->not->toUse([
             'App\AudioProcessing',
@@ -232,6 +313,23 @@ pest()->presets()->custom('qompose', fn (): array => [
             'App\Platform',
             'App\Questionnaires',
             'App\Reporting',
+            'App\WorkspaceNotifications',
+        ]),
+
+    // OAuth connections / Socialite. May reach Accounts (User) and Shared;
+    // must not climb into Tenancy or anything above.
+    expect('App\Integrations')
+        ->not->toUse([
+            'App\AudioProcessing',
+            'App\ClientPortal',
+            'App\Clients',
+            'App\Dossiers',
+            'App\DocumentProcessing',
+            'App\Pipelines',
+            'App\Platform',
+            'App\Questionnaires',
+            'App\Reporting',
+            'App\Tenancy',
             'App\WorkspaceNotifications',
         ]),
 
@@ -400,12 +498,13 @@ function workspaceMember(Tenant $tenant, Role $role, ?User $user = null): User
 {
     $user ??= User::factory()->create();
 
-    TenantMembership::query()->create([
+    $membership = new TenantMembership;
+    $membership->forceFill([
         'tenant_id' => $tenant->id,
         'user_id' => $user->id,
         'status' => TenantMembershipStatus::Active,
         'joined_at' => now(),
-    ]);
+    ])->saveOrFail();
 
     actingInWorkspace($tenant);
     $user->assignRole($role->value);
@@ -545,6 +644,71 @@ function createPortalDossierWithGrant(): array
 }
 
 /**
+ * A workspace with one client, several dossiers, and a client-level portal link.
+ *
+ * The shapes that matter for reachability are all here: a shared dossier the
+ * client owes answers on, a second shared dossier, and a draft the firm has not
+ * put in front of them. Tests that need a fourth shape (completed, archived,
+ * another client) add it against the returned tenant.
+ *
+ * @return array{
+ *     owner: User,
+ *     tenant: Tenant,
+ *     client: Client,
+ *     shared: Dossier,
+ *     secondShared: Dossier,
+ *     draft: Dossier,
+ *     plainTextToken: string,
+ *     grant: ClientAccessGrant
+ * }
+ */
+function createPortalClientWithGrant(): array
+{
+    ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
+
+    $client = Client::factory()->create([
+        'tenant_id' => $tenant->id,
+        'email' => 'jane@example.com',
+    ]);
+
+    $makeDossier = fn (string $title, DossierStatus $status): Dossier => Dossier::factory()->create([
+        'tenant_id' => $tenant->id,
+        'client_id' => $client->id,
+        'title' => $title,
+        'status' => $status,
+    ]);
+
+    $shared = $makeDossier('2025 VAT return', DossierStatus::AwaitingClient);
+    $secondShared = $makeDossier('2025 Annual accounts', DossierStatus::AwaitingClient);
+    $draft = $makeDossier('2026 Annual accounts', DossierStatus::Draft);
+
+    // One outstanding question each, so the shared dossiers are genuinely
+    // waiting on the client. Without items they would be reachable but owe
+    // nothing, which is a different state and not the one most tests mean.
+    foreach ([$shared, $secondShared] as $dossier) {
+        DocumentRequest::factory()->createOne([
+            'tenant_id' => $tenant->id,
+            'dossier_id' => $dossier->id,
+            'type' => QuestionnaireItemType::Text,
+            'status' => DocumentRequestStatus::Pending,
+        ]);
+    }
+
+    $result = resolve(IssueClientPortalLinkAction::class)->handle($client, $owner, 30, false);
+
+    return [
+        'owner' => $owner,
+        'tenant' => $tenant,
+        'client' => $client,
+        'shared' => $shared->fresh(),
+        'secondShared' => $secondShared->fresh(),
+        'draft' => $draft->fresh(),
+        'plainTextToken' => $result['plain_text_token'],
+        'grant' => $result['grant'],
+    ];
+}
+
+/**
  * Stage a file in object storage the way a presigned browser upload would, and
  * return the sealed ticket that redeems it.
  *
@@ -612,4 +776,16 @@ function stagedUploadPath(int $tenantId, string $filename, int $sizeBytes, strin
     Storage::disk($disk)->put($path, str_repeat('x', max($sizeBytes, 0)));
 
     return $path;
+}
+
+/**
+ * The stale-claim cutoff GenerateDataSubjectExportJob passes in production.
+ *
+ * A fulfilment claim older than the job's own worst-case lifecycle belonged to
+ * a worker that is certainly gone. Tests calling the action directly must pass
+ * the same value, or they are not exercising the claim the job actually takes.
+ */
+function dataSubjectExportStaleCutoff(): CarbonInterface
+{
+    return Date::now()->subSeconds(GenerateDataSubjectExportJob::lifecycleSeconds());
 }

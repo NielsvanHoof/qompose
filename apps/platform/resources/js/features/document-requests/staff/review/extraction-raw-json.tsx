@@ -37,7 +37,7 @@ export default function ExtractionRawJson({
     }, []);
 
     if (rawJson === null || rawJson === '') {
-        return <EmptyState title={t('No raw payload is available.')} />;
+        return <EmptyState title={t('No raw data is available.')} />;
     }
 
     const copyRawJson = async () => {
@@ -56,11 +56,11 @@ export default function ExtractionRawJson({
 
     return (
         <section className="space-y-3 pt-2">
-            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+            <p className="text-muted-foreground flex items-start gap-2 text-xs">
                 <ShieldAlert className="mt-0.5 size-4 shrink-0" />
                 <span>
                     {t(
-                        'This contains unmasked personal data, including any BSN and IBAN found in the document.',
+                        'This shows sensitive client data in full, including BSN and IBAN if present.',
                     )}
                 </span>
             </p>
@@ -77,7 +77,7 @@ export default function ExtractionRawJson({
                     ) : (
                         <Eye className="size-3.5" />
                     )}
-                    {isRevealed ? t('Hide raw JSON') : t('Show raw JSON')}
+                    {isRevealed ? t('Hide full data') : t('Show full data')}
                 </Button>
                 {isRevealed && (
                     <Button
@@ -94,7 +94,7 @@ export default function ExtractionRawJson({
             </div>
 
             {isRevealed && (
-                <pre className="max-h-96 overflow-auto rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+                <pre className="bg-muted/40 max-h-96 overflow-auto rounded-md border px-3 py-2 font-mono text-xs whitespace-pre-wrap">
                     {formatRawJson(rawJson)}
                 </pre>
             )}

@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import WorkspaceMemberController from '@/actions/App/Tenancy/Http/Controllers/WorkspaceMemberController';
+import WorkspaceMemberController from '@/actions/App/Tenancy/Http/Controllers/Members/WorkspaceMemberController';
 import InputError from '@/components/primitives/input-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,9 +53,7 @@ export default function InviteMemberForm({
             <CardHeader>
                 <CardTitle>{t('Invite member')}</CardTitle>
                 <CardDescription>
-                    {t(
-                        'Send an email invitation to join this workspace with a role.',
-                    )}
+                    {t('Send an email invitation with a role.')}
                 </CardDescription>
             </CardHeader>
             <CardContent>

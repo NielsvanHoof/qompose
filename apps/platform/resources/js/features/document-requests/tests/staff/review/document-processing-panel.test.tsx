@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { UploadedDocument } from '@/features/document-requests/types';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
 
@@ -24,42 +24,44 @@ function uploadedDocument(
         processing_status: 'completed',
         processing_error: null,
         pipeline: null,
+        scan_state: 'ready',
+        thumbnail_url: null,
         ...overrides,
     } as UploadedDocument;
 }
 
 describe('DocumentProcessingPanel', () => {
-    it('offers extraction only after OCR completes', () => {
-        const { rerender } = render(
+    it.each([
+        ['a safe PDF that is still being analysed', {}, true],
+        [
+            'a file still in its security check',
+            { scan_state: 'scanning' },
+            false,
+        ],
+        [
+            'a format browsers cannot show',
+            { original_filename: 'book.xlsx' },
+            false,
+        ],
+        [
+            'any format once its data is extracted',
+            { original_filename: 'book.xlsx', processing_status: 'completed' },
+            true,
+        ],
+    ] as const)('decides whether to offer viewing: %s', (_, file, offered) => {
+        render(
             <DocumentProcessingPanel
                 uploadedDocument={uploadedDocument({
                     processing_status: 'processing',
+                    ...file,
                 })}
                 canDownload
             />,
         );
 
         expect(
-            screen.queryByRole('link', { name: 'View extraction' }),
-        ).not.toBeInTheDocument();
-        expect(
-            screen.getByText(
-                'Analyzing document structure (forms and tables)…',
-            ),
-        ).toBeInTheDocument();
-
-        rerender(
-            <DocumentProcessingPanel
-                uploadedDocument={uploadedDocument({
-                    processing_status: 'completed',
-                })}
-                canDownload
-            />,
-        );
-
-        expect(
-            screen.getByRole('link', { name: 'View extraction' }),
-        ).toBeInTheDocument();
+            screen.queryAllByRole('link', { name: 'View document' }),
+        ).toHaveLength(offered ? 1 : 0);
     });
 
     it('shows the processing error when OCR fails', () => {
@@ -100,7 +102,7 @@ describe('DocumentProcessingPanel', () => {
 
         expect(
             screen.getByText(
-                'Waiting for AWS Textract to finish (often a few minutes). Results will update automatically.',
+                'Still scanning your document. This usually takes a few minutes — results will appear when ready.',
             ),
         ).toBeInTheDocument();
     });
@@ -142,5 +144,41 @@ describe('DocumentProcessingPanel', () => {
         expect(
             screen.getByRole('button', { name: /Remove/ }),
         ).toBeInTheDocument();
+    });
+
+    /*
+     * A blocked file explains itself instead of offering a download the server
+     * would refuse. The 403 is still there — this stops the user meeting it.
+     */
+    it('replaces the download with an explanation when the file is blocked', () => {
+        render(
+            <DocumentProcessingPanel
+                uploadedDocument={uploadedDocument({ scan_state: 'blocked' })}
+                canDownload
+            />,
+        );
+
+        expect(
+            screen.queryByRole('link', { name: 'Download' }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.getByText('This file cannot be opened'),
+        ).toBeInTheDocument();
+    });
+
+    it('keeps the download available once the check has passed', () => {
+        render(
+            <DocumentProcessingPanel
+                uploadedDocument={uploadedDocument({ scan_state: 'ready' })}
+                canDownload
+            />,
+        );
+
+        expect(
+            screen.getByRole('link', { name: 'Download' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByText('This file cannot be opened'),
+        ).not.toBeInTheDocument();
     });
 });

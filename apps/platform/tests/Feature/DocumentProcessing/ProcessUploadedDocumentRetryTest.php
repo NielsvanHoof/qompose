@@ -6,9 +6,9 @@ use App\Audit\Actions\LogAuditActivityAction;
 use App\Clients\Models\Client;
 use App\DocumentProcessing\Contracts\Ocr\DocumentOcr;
 use App\DocumentProcessing\Enums\DocumentProcessingStatus;
-use App\DocumentProcessing\Jobs\ProcessUploadedDocumentJob;
+use App\DocumentProcessing\Jobs\Ocr\ProcessUploadedDocumentJob;
 use App\DocumentProcessing\Services\Ocr\OcrOrchestrator;
-use App\DocumentProcessing\Transitions\UploadedDocumentProcessingTransitions;
+use App\DocumentProcessing\Transitions\Ocr\UploadedDocumentProcessingTransitions;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\UploadedDocument;
@@ -97,7 +97,8 @@ test('a retryable failure after the provider was reached leaves the document rec
 
     // Reset for the next attempt rather than left mid-flight.
     expect($uploaded->processing_status)->toBe(DocumentProcessingStatus::Pending)
-        ->and($uploaded->textract_job_id)->toBeNull();
+        ->and($uploaded->textract_job_id)->toBeNull()
+        ->and($uploaded->processing_started_at)->toBeNull();
 
     // And the next attempt can genuinely claim it.
     expect(resolve(UploadedDocumentProcessingTransitions::class)->claim($uploaded, $uploaded->path))

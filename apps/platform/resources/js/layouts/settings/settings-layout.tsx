@@ -6,6 +6,7 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn, toUrl } from '@/lib/utils';
 import { edit as editAppearance } from '@/routes/appearance';
+import { edit as editIntegrations } from '@/routes/integrations';
 import { edit as editLanguage } from '@/routes/language';
 import { edit } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -27,6 +28,11 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
             icon: null,
         },
         {
+            title: t('Integrations'),
+            href: editIntegrations(),
+            icon: null,
+        },
+        {
             title: t('Appearance'),
             href: editAppearance(),
             icon: null,
@@ -39,7 +45,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     ];
 
     return (
-        <div className="px-4 py-6">
+        <div className="mx-auto w-full max-w-5xl p-4 md:p-8">
             <Heading
                 level={1}
                 title={t('Settings')}

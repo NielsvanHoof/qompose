@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use App\DocumentProcessing\Jobs\ProcessUploadedDocumentJob;
-use App\Dossiers\Jobs\GenerateDossierExportJob;
-use App\Platform\Jobs\GenerateDataSubjectExportJob;
+use App\DocumentProcessing\Jobs\Ocr\ProcessUploadedDocumentJob;
+use App\Dossiers\Jobs\Exports\GenerateDossierExportJob;
+use App\Platform\Jobs\DataSubject\GenerateDataSubjectExportJob;
 use App\Platform\Services\Production\ProductionConfigurationValidator;
 
 covers(ProductionConfigurationValidator::class);
@@ -31,6 +31,8 @@ beforeEach(function (): void {
         'filesystems.disks.s3.throw' => true,
         'logging.default' => 'stack',
         'logging.channels.stack.channels' => ['stderr_json', 'sentry_logs'],
+        'health.notifications.enabled' => true,
+        'health.notifications.mail.to' => 'operations@example.com',
         'mail.default' => 'ses',
         'mail.from.address' => 'support@example.com',
         'ocr.driver' => 'textract',
@@ -67,6 +69,62 @@ test('safe production configuration passes validation', function (): void {
         ->toBeGreaterThan(GenerateDossierExportJob::TIMEOUT_SECONDS)
         ->toBeGreaterThan(ProcessUploadedDocumentJob::TIMEOUT_SECONDS)
         ->toBeGreaterThan((int) config('transcription.timeouts.job'));
+});
+
+test('a shipped environment may switch health alerts off without naming a recipient', function (): void {
+    config([
+        'health.notifications.enabled' => false,
+        'health.notifications.mail.to' => '',
+    ]);
+
+    expect(fn () => resolve(ProductionConfigurationValidator::class)->validate())
+        ->not->toThrow(LogicException::class);
+});
+
+test('production rejects incomplete microsoft oauth credentials', function (): void {
+    config([
+        'services.microsoft.client_id' => 'entra-app-id',
+        'services.microsoft.client_secret' => '',
+        'services.microsoft.redirect' => 'https://app.example.com/auth/microsoft/callback',
+    ]);
+
+    expect(fn () => resolve(ProductionConfigurationValidator::class)->validate())
+        ->toThrow(LogicException::class, 'services.microsoft.client_secret');
+});
+
+test('production accepts complete microsoft oauth credentials', function (): void {
+    config([
+        'services.microsoft.client_id' => 'entra-app-id',
+        'services.microsoft.client_secret' => 'entra-secret',
+        'services.microsoft.redirect' => 'https://app.example.com/auth/microsoft/callback',
+    ]);
+
+    resolve(ProductionConfigurationValidator::class)->validate();
+
+    expect(true)->toBeTrue();
+});
+
+test('production rejects incomplete google oauth credentials', function (): void {
+    config([
+        'services.google.client_id' => 'google-app-id',
+        'services.google.client_secret' => '',
+        'services.google.redirect' => 'https://app.example.com/auth/google/callback',
+    ]);
+
+    expect(fn () => resolve(ProductionConfigurationValidator::class)->validate())
+        ->toThrow(LogicException::class, 'services.google.client_secret');
+});
+
+test('production accepts complete google oauth credentials', function (): void {
+    config([
+        'services.google.client_id' => 'google-app-id',
+        'services.google.client_secret' => 'google-secret',
+        'services.google.redirect' => 'https://app.example.com/auth/google/callback',
+    ]);
+
+    resolve(ProductionConfigurationValidator::class)->validate();
+
+    expect(true)->toBeTrue();
 });
 
 test('the committed RDS CA bundle is present for shipped DB_SSLROOTCERT', function (): void {
@@ -143,6 +201,9 @@ test('production rejects unsafe configuration', function (string $key, mixed $va
     'unset two-factor mode' => ['security.two_factor.enforcement', null],
     'non-delivering mailer' => ['mail.default', 'log'],
     'invalid sender address' => ['mail.from.address', 'invalid'],
+    'health alerts with no recipient' => ['health.notifications.mail.to', ''],
+    'health alerts with an unset recipient' => ['health.notifications.mail.to', null],
+    'health alerts with an invalid recipient' => ['health.notifications.mail.to', 'operations'],
     'missing trusted proxies' => ['production.trusted_proxies', null],
     'empty trusted proxies' => ['production.trusted_proxies', ''],
     'REMOTE_ADDR trusted proxies' => ['production.trusted_proxies', 'REMOTE_ADDR'],
@@ -160,6 +221,8 @@ test('production rejects unsafe configuration', function (string $key, mixed $va
     'empty Reverb allowed origins' => ['reverb.apps.apps.0.allowed_origins', []],
     'unapproved inference provider for document overview' => ['ai.agents.document_overview.provider', 'openai'],
     'unapproved inference provider for reminder drafting' => ['ai.agents.dossier_reminder.provider', 'openai'],
+    'unapproved inference provider for document search' => ['ai.agents.document_search.provider', 'openai'],
+    'openai embeddings provider' => ['ai.default_for_embeddings', 'openai'],
     'agents config replaced wholesale' => ['ai.agents', 'nonsense'],
     'Anthropic model on an agent slot' => ['ai.agents.document_overview.model', 'eu.anthropic.claude-sonnet-4-20250514-v1:0'],
     'bare Anthropic model id on an agent slot' => ['ai.agents.document_overview.model', 'anthropic.claude-3-5-sonnet-20240620-v1:0'],

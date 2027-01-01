@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Audit\Enums\AuditEvent;
 use App\Audit\Models\Activity;
-use App\ClientPortal\Actions\CreateClientAccessGrantAction;
+use App\ClientPortal\Actions\Access\CreateClientAccessGrantAction;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DocumentRequestStatus;
@@ -18,9 +18,12 @@ use App\Platform\Actions\DataSubject\RefuseDataSubjectRequestAction;
 use App\Platform\Enums\DataSubjectRequestStatus;
 use App\Platform\Enums\DataSubjectRequestType;
 use App\Platform\Models\DataSubjectRequest;
+use App\Platform\Models\PendingFileDeletion;
 use App\Tenancy\Enums\Role;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -138,7 +141,7 @@ test('a previously generated export archive is destroyed', function (): void {
     $exportRequest = resolve(LogDataSubjectRequestAction::class)
         ->handle($client, $owner, DataSubjectRequestType::Export);
 
-    resolve(GenerateDataSubjectExportAction::class)->handle($exportRequest);
+    resolve(GenerateDataSubjectExportAction::class)->handle($exportRequest, dataSubjectExportStaleCutoff());
 
     $archivePath = (string) $exportRequest->refresh()->path;
 
@@ -148,7 +151,42 @@ test('a previously generated export archive is destroyed', function (): void {
 
     expect(Storage::disk('local')->exists($archivePath))->toBeFalse()
         ->and($exportRequest->refresh()->path)->toBeNull()
-        ->and($exportRequest->isDownloadable())->toBeFalse();
+        ->and($exportRequest->isDownloadable())->toBeFalse()
+        ->and(PendingFileDeletion::query()->toBase()->exists())->toBeFalse();
+});
+
+test('an export archive storage fails to delete is kept on record and removed by the nightly purge', function (): void {
+    Storage::fake('local');
+    config(['exports.disk' => 'local']);
+
+    ['owner' => $owner, 'client' => $client, 'request' => $request] = eraseFixture();
+
+    $exportRequest = resolve(LogDataSubjectRequestAction::class)
+        ->handle($client, $owner, DataSubjectRequestType::Export);
+    resolve(GenerateDataSubjectExportAction::class)->handle($exportRequest, dataSubjectExportStaleCutoff());
+
+    $archivePath = (string) $exportRequest->refresh()->path;
+    $storage = Storage::disk('local');
+
+    Exceptions::fake();
+    $broken = Mockery::mock(Filesystem::class);
+    $broken->shouldReceive('delete')->andThrow(new RuntimeException('S3 503'));
+    Storage::set('local', $broken);
+
+    resolve(AnonymizeDataSubjectAction::class)->handle($request, $owner);
+
+    expect($request->refresh()->status)->toBe(DataSubjectRequestStatus::Completed)
+        ->and($exportRequest->refresh()->path)->toBeNull()
+        ->and($storage->exists($archivePath))->toBeTrue()
+        ->and(PendingFileDeletion::query()->sole()->path)->toBe($archivePath);
+    Exceptions::assertReported(RuntimeException::class);
+
+    Storage::set('local', $storage);
+
+    $this->artisan('retention:purge-legal')->assertSuccessful();
+
+    expect($storage->exists($archivePath))->toBeFalse()
+        ->and(PendingFileDeletion::queryWithoutTenantScope()->toBase()->exists())->toBeFalse();
 });
 
 test('the client is no longer findable by their old name', function (): void {
@@ -321,7 +359,7 @@ test('the erasure locks the request row before it writes anything, archives incl
     // A sibling archive, so the archive-clearing write is in play.
     $exportRequest = resolve(LogDataSubjectRequestAction::class)
         ->handle($client, $owner, DataSubjectRequestType::Export);
-    resolve(GenerateDataSubjectExportAction::class)->handle($exportRequest);
+    resolve(GenerateDataSubjectExportAction::class)->handle($exportRequest, dataSubjectExportStaleCutoff());
 
     /** @var list<string> $queries */
     $queries = [];

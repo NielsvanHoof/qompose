@@ -23,6 +23,16 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_DISPLAY_TIMEZONE" value="Europe/Amsterdam"/>
+        <!-- Pin the locale trio. The product ships APP_LOCALE=nl (.env.example),
+             so a developer running the suite against their own .env resolved
+             Dutch while .env.ci resolved English — every assertion on a
+             translated string failed locally and passed on CI. Tests that go
+             through HTTP hid it, because SetLocale resolves "en" from an absent
+             Accept-Language header; the ones that call actions directly read
+             this config. Tests that care about Dutch set the locale themselves. -->
+        <env name="APP_LOCALE" value="en"/>
+        <env name="APP_FALLBACK_LOCALE" value="en"/>
+        <env name="APP_FAKER_LOCALE" value="en_US"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
@@ -48,11 +58,25 @@
         <env name="OCR_DRIVER" value="mock"/>
         <env name="TRANSCRIPTION_DRIVER" value="mock"/>
         <env name="SCOUT_DRIVER" value="collection"/>
+        <!-- Titan V2 has no eu. inference profile. Pin so a local .env still
+             using eu.amazon.titan-embed-text-v2:0 cannot flip this assertion. -->
+        <env name="AI_BEDROCK_EMBEDDINGS_MODEL" value="amazon.titan-embed-text-v2:0"/>
         <!-- Off for the suite: there is no GuardDuty tagging a faked disk, so a
              developer with this on in .env would fail every download test for a
              reason unrelated to what it covers. The gate's own tests turn it on
              and mock the S3 client. -->
         <env name="SECURITY_MALWARE_SCANNING_ENABLED" value="false"/>
+        <!-- Likewise: no Lambda renders thumbnails against a faked disk, so a
+             developer with this on in .env would see preview assertions pass or
+             fail on their environment rather than on the code. The thumbnail
+             tests turn it on explicitly. -->
+        <env name="SCAN_THUMBNAILS_ENABLED" value="false"/>
+        <!-- And the queue URL, for the same reason the OCR and transcription
+             drivers are pinned to mock above: `composer floci:lambdas` writes a
+             real one into .env, which would otherwise start scan-consume in the
+             suite's view of `artisan dev`. ConsumeScanResultsCommandTest sets
+             its own URL through config(). -->
+        <env name="SCAN_RESULTS_QUEUE_URL" value=""/>
         <!-- Assert against the enforcing policy regardless of a developer's local
              SECURITY_CSP_* overrides; individual tests opt into report-only. -->
         <env name="SECURITY_CSP_ENABLED" value="true"/>

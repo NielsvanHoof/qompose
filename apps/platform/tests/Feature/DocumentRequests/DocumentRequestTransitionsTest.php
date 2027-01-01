@@ -10,7 +10,7 @@ use App\Dossiers\Enums\SubmissionContext;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\UploadedDocument;
-use App\Dossiers\Transitions\DocumentRequestTransitions;
+use App\Dossiers\Transitions\DocumentRequests\DocumentRequestTransitions;
 use App\Questionnaires\Enums\QuestionnaireItemType;
 use Illuminate\Validation\ValidationException;
 
@@ -58,10 +58,10 @@ function transitionItem(array $attributes = [], ?DossierStatus $dossierStatus = 
 
 describe('canSubmit', function (): void {
     /*
-     * Portal: only pending or rejected items may be answered, so a client cannot
-     * overwrite something already awaiting review or already approved.
+     * Portal: open until reviewed, so a client can correct a mistake without
+     * asking the firm, but cannot overwrite something already approved.
      */
-    it('lets the portal submit only pending and rejected items', function (
+    it('lets the portal submit until an item is approved', function (
         DocumentRequestStatus $status,
         bool $expected,
     ): void {
@@ -72,7 +72,7 @@ describe('canSubmit', function (): void {
     })->with([
         'pending' => [DocumentRequestStatus::Pending, true],
         'rejected' => [DocumentRequestStatus::Rejected, true],
-        'submitted (awaiting review)' => [DocumentRequestStatus::Submitted, false],
+        'submitted (awaiting review)' => [DocumentRequestStatus::Submitted, true],
         'accepted' => [DocumentRequestStatus::Accepted, false],
     ]);
 
@@ -215,6 +215,25 @@ describe('submitAnswer', function (): void {
             ->status->toBe(DocumentRequestStatus::Submitted);
     });
 
+    it('clears the carried-forward stamp so last period is no longer a suggestion', function (): void {
+        $documentRequest = transitionItem([
+            'type' => QuestionnaireItemType::Text,
+            'answer_text' => 'Last year',
+            'carried_forward_at' => now()->subYear(),
+        ]);
+
+        $this->transitions->submitAnswer(
+            $documentRequest,
+            SubmissionContext::Portal,
+            answerText: 'Last year',
+        );
+
+        expect($documentRequest->fresh())
+            ->carried_forward_at->toBeNull()
+            ->status->toBe(DocumentRequestStatus::Submitted)
+            ->answer_text->toBe('Last year');
+    });
+
     it('refuses to re-answer an accepted item', function (): void {
         $documentRequest = transitionItem([
             'type' => QuestionnaireItemType::Text,
@@ -327,10 +346,10 @@ describe('submitUpload', function (): void {
         expect($documentRequest->fresh()->status)->toBe(DocumentRequestStatus::Submitted);
     });
 
-    it('blocks the portal from replacing an upload awaiting review', function (): void {
+    it('blocks the portal from replacing an approved upload', function (): void {
         $documentRequest = transitionItem([
             'type' => QuestionnaireItemType::File,
-            'status' => DocumentRequestStatus::Submitted,
+            'status' => DocumentRequestStatus::Accepted,
         ]);
 
         expect(fn () => $this->transitions->submitUpload($documentRequest, SubmissionContext::Portal))

@@ -13,9 +13,6 @@ import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
 import { useTranslation } from '@/hooks/use-translation';
 import { index as membersIndex } from '@/routes/workspaces/members';
 
-/**
- * Workspace staff members — invite, change roles, suspend, or remove.
- */
 export default function WorkspaceMembersIndex({
     members,
     invitations,
@@ -50,11 +47,11 @@ export default function WorkspaceMembersIndex({
                     level={1}
                     title={t('Members')}
                     description={t(
-                        'Invite colleagues and manage who can access this workspace.',
+                        'Invite colleagues and manage who has access.',
                     )}
                 />
                 {roleFilter ? (
-                    <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                    <div className="bg-muted/40 flex items-center justify-between rounded-md border px-3 py-2 text-sm">
                         <span>
                             {t('Filtered by role: :role', { role: roleFilter })}
                         </span>

@@ -17,11 +17,15 @@ import {
     formatDateTimeWithZone,
     formatRelativeTime,
 } from '@/lib/format-date-time';
+import { interpolateTranslation } from '@/lib/interpolate-translation';
 
 export function mockUseTranslation() {
     return {
         useTranslation: () => ({
-            t: (key: string) => key,
+            t: (
+                key: string,
+                replacements: Record<string, string | number> = {},
+            ): string => interpolateTranslation(key, replacements),
             locale: 'en',
             availableLocales: [],
         }),

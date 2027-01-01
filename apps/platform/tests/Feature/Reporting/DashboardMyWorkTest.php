@@ -7,7 +7,7 @@ use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
-use App\Reporting\Queries\FetchDashboardMyWorkQuery;
+use App\Reporting\Queries\Dashboard\FetchDashboardMyWorkQuery;
 use App\Tenancy\Enums\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -143,34 +143,22 @@ test('another firms dossiers never reach the personal queue', function (): void 
     expect(resolve(FetchDashboardMyWorkQuery::class)->handle($tenant, $owner)->assignedOpen)->toBe(0);
 });
 
-test('due date counters split overdue from the coming week', function (): void {
+test('the agenda holds overdue work and the coming week only', function (): void {
     ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
     $client = Client::factory()->create(['tenant_id' => $tenant->id]);
 
-    myWorkDossier($tenant, $client, [
-        'responsible_user_id' => $owner->id,
-        'due_date' => today()->subDays(3),
-    ]);
-    myWorkDossier($tenant, $client, [
-        'responsible_user_id' => $owner->id,
-        'due_date' => today()->addDays(2),
-    ]);
-    // Beyond the seven-day horizon.
-    myWorkDossier($tenant, $client, [
-        'responsible_user_id' => $owner->id,
-        'due_date' => today()->addDays(30),
-    ]);
-    myWorkDossier($tenant, $client, [
-        'responsible_user_id' => $owner->id,
-        'due_date' => null,
-    ]);
+    foreach ([-3, 2, 30, null] as $offset) {
+        myWorkDossier($tenant, $client, [
+            'responsible_user_id' => $owner->id,
+            'due_date' => $offset === null ? null : today()->addDays($offset),
+        ]);
+    }
 
     actingInWorkspace($tenant);
     $myWork = resolve(FetchDashboardMyWorkQuery::class)->handle($tenant, $owner);
 
     expect($myWork->assignedOpen)->toBe(4)
-        ->and($myWork->overdue)->toBe(1)
-        ->and($myWork->dueThisWeek)->toBe(1);
+        ->and(array_column($myWork->agenda, 'daysRemaining'))->toBe([-3, 2]);
 });
 
 test('agenda is ordered by urgency and signs days remaining', function (): void {

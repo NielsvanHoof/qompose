@@ -1,7 +1,8 @@
 import { Form, Link } from '@inertiajs/react';
 import { CopyIcon } from 'lucide-react';
-import QuestionnaireTemplateController from '@/actions/App/Questionnaires/Http/Controllers/QuestionnaireTemplateController';
+import QuestionnaireTemplateController from '@/actions/App/Questionnaires/Http/Controllers/Templates/QuestionnaireTemplateController';
 import IndexPagination from '@/components/data/index-query/index-pagination';
+import IndexEmptyState from '@/components/data/index-query/index-empty-state';
 import EmptyState from '@/components/primitives/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { Button, LinkButton } from '@/components/ui/button';
@@ -54,7 +55,9 @@ export default function QuestionnaireTemplatesSection({
                 </CardHeader>
                 <CardContent>
                     {rows.length === 0 ? (
-                        <EmptyState title={empty} />
+                        <IndexEmptyState>
+                            <EmptyState variant="panel" title={empty} />
+                        </IndexEmptyState>
                     ) : (
                         <div className="divide-y rounded-md border">
                             {rows.map((template) => (
@@ -78,11 +81,11 @@ export default function QuestionnaireTemplatesSection({
                                             </Badge>
                                         </div>
                                         {template.description && (
-                                            <p className="mt-1 text-sm text-muted-foreground">
+                                            <p className="text-muted-foreground mt-1 text-sm">
                                                 {template.description}
                                             </p>
                                         )}
-                                        <p className="mt-1 text-xs text-muted-foreground">
+                                        <p className="text-muted-foreground mt-1 text-xs">
                                             {template.items_count} items
                                         </p>
                                     </div>

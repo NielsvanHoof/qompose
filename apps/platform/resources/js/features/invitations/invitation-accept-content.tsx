@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import AcceptTenantInvitationController from '@/actions/App/Tenancy/Http/Controllers/AcceptTenantInvitationController';
+import AcceptTenantInvitationController from '@/actions/App/Tenancy/Http/Controllers/Invitations/AcceptTenantInvitationController';
 import InputError from '@/components/primitives/input-error';
 import PasswordInput from '@/components/primitives/password-input';
 import StatusMessage from '@/components/primitives/status-message';
@@ -12,10 +12,6 @@ import type { InvitationShowProps } from '@/features/invitations/types';
 import { useTranslation } from '@/hooks/use-translation';
 import { login } from '@/routes';
 
-/**
- * Accept / register UI for a workspace invitation token.
- * Keeps the Inertia page thin — layout chrome stays on the page.
- */
 export default function InvitationAcceptContent({
     token,
     firm,
@@ -55,7 +51,7 @@ export default function InvitationAcceptContent({
             )}
 
             {auth.authenticated && !auth.email_matches && (
-                <div className="space-y-3 text-sm text-muted-foreground">
+                <div className="text-muted-foreground space-y-3 text-sm">
                     <p>
                         {t(
                             'You are signed in as :email. Sign in with :invite to accept.',
@@ -71,12 +67,11 @@ export default function InvitationAcceptContent({
 
             {!auth.authenticated && (
                 <div className="space-y-6">
-                    <p className="text-sm text-muted-foreground">
-                        {t('Already have an account?')}{' '}
-                        <TextLink href={login()}>{t('Log in')}</TextLink>{' '}
-                        {t('with :email, then return to this page.', {
-                            email: invitation.email,
-                        })}
+                    <p className="text-muted-foreground text-sm">
+                        {t(
+                            'Log in with :email, then come back here to accept the invitation.',
+                            { email: invitation.email },
+                        )}
                     </p>
 
                     {canRegister && (

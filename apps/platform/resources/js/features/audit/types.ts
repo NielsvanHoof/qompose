@@ -1,13 +1,14 @@
 /** Subject morph attached to an activity log entry. */
-export type ActivityLogSubject = App.Reporting.Data.ActivityLogSubjectData;
+export type ActivityLogSubject =
+    App.Reporting.Data.ActivityLog.ActivityLogSubjectData;
 
-/** Compact request context shown on each activity row. */
 export type ActivityLogProperties =
-    App.Reporting.Data.ActivityLogPropertiesData;
+    App.Reporting.Data.ActivityLog.ActivityLogPropertiesData;
 
 /** Spatie attribute_changes payload for model-driven logs. */
 export type ActivityLogAttributeChanges =
-    App.Reporting.Data.ActivityLogAttributeChangesData;
+    App.Reporting.Data.ActivityLog.ActivityLogAttributeChangesData;
 
-/** One row in the tenant activity / audit log. */
-export type ActivityLogEntry = App.Reporting.Data.ActivityLogRowData;
+/** One row in the tenant activity log. */
+export type ActivityLogEntry =
+    App.Reporting.Data.ActivityLog.ActivityLogRowData;

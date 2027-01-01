@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Activity, ArrowRight } from 'lucide-react';
 import type { DataTableColumn } from '@/components/data/data-table';
 import IndexDataCard from '@/components/data/index-data-card';
+import IndexEmptyState from '@/components/data/index-query/index-empty-state';
 import EmptyState from '@/components/primitives/empty-state';
 import {
     pipelineStepLabel,
@@ -28,6 +29,7 @@ export default function PipelinesListCard({
         {
             key: 'type',
             header: t('Process'),
+            className: 'whitespace-normal',
             cell: (pipeline) => (
                 <div className="space-y-1">
                     <Link
@@ -39,25 +41,18 @@ export default function PipelinesListCard({
                     >
                         {pipelineTypeLabel(pipeline.type, t)}
                     </Link>
-                    <p className="font-mono text-xs text-muted-foreground">
+                    <p className="text-sm [overflow-wrap:anywhere]">
+                        {pipeline.subject.label ??
+                            `${pipeline.subject.type} #${pipeline.subject.id}`}
+                    </p>
+                    {pipeline.subject.context && (
+                        <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+                            {pipeline.subject.context}
+                        </p>
+                    )}
+                    <p className="text-muted-foreground font-mono text-xs">
                         #{pipeline.id}
                     </p>
-                </div>
-            ),
-        },
-        {
-            key: 'subject',
-            header: t('Subject'),
-            className: 'hidden whitespace-normal sm:table-cell',
-            cell: (pipeline) => (
-                <div className="text-sm">
-                    <span className="text-foreground">
-                        {pipeline.subject_type}
-                    </span>
-                    <span className="font-mono text-muted-foreground">
-                        {' '}
-                        #{pipeline.subject_id}
-                    </span>
                 </div>
             ),
         },
@@ -73,7 +68,7 @@ export default function PipelinesListCard({
             header: t('Current step'),
             className: 'hidden md:table-cell',
             cell: (pipeline) => (
-                <span className="text-sm text-muted-foreground">
+                <span className="text-muted-foreground text-sm">
                     {pipeline.current_stage
                         ? pipelineStepLabel(pipeline.current_stage, t)
                         : t('—')}
@@ -85,7 +80,7 @@ export default function PipelinesListCard({
             header: t('Last activity'),
             className: 'hidden lg:table-cell',
             cell: (pipeline) => (
-                <span className="text-sm text-muted-foreground">
+                <span className="text-muted-foreground text-sm">
                     {pipeline.last_activity_at
                         ? formatDateTime(pipeline.last_activity_at)
                         : formatDateTime(pipeline.created_at)}
@@ -102,8 +97,8 @@ export default function PipelinesListCard({
                         tenant: currentWorkspace,
                         pipeline: pipeline.id,
                     })}
-                    aria-label={t('View pipeline :id', { id: pipeline.id })}
-                    className="inline-flex rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label={t('View job :id', { id: pipeline.id })}
+                    className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex rounded-md p-1"
                 >
                     <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
@@ -116,20 +111,23 @@ export default function PipelinesListCard({
             title={t('Pipeline runs')}
             description={
                 pipelines.total === 1
-                    ? t('1 pipeline run')
-                    : t(':count pipeline runs', { count: pipelines.total })
+                    ? t('1 job')
+                    : t(':count jobs', { count: pipelines.total })
             }
             columns={columns}
             rows={pipelines.data}
             rowKey={(pipeline) => pipeline.id}
             emptyState={
-                <EmptyState
-                    icon={Activity}
-                    title={t('No pipeline runs found.')}
-                    description={t(
-                        'Long-running OCR and export processes will appear here as they run.',
-                    )}
-                />
+                <IndexEmptyState>
+                    <EmptyState
+                        variant="panel"
+                        icon={Activity}
+                        title={t('No background jobs yet')}
+                        description={t(
+                            'Document scans and exports show here while they run.',
+                        )}
+                    />
+                </IndexEmptyState>
             }
         />
     );

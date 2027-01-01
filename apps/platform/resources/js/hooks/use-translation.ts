@@ -1,11 +1,13 @@
 import { usePage } from '@inertiajs/react';
+import {
+    interpolateTranslation,
+    type TranslationReplacements,
+} from '@/lib/interpolate-translation';
 
 type AvailableLocale = {
     code: string;
     label: string;
 };
-
-type TranslationReplacements = Record<string, string | number>;
 
 export function useTranslation() {
     const { translations, locale, available_locales } = usePage().props;
@@ -15,13 +17,13 @@ export function useTranslation() {
         replacements: TranslationReplacements = {},
     ): string => {
         const dictionary = translations as Record<string, string>;
-        let translation = dictionary[key] ?? key;
+        const missing = !(key in dictionary);
 
-        for (const [placeholder, value] of Object.entries(replacements)) {
-            translation = translation.replace(`:${placeholder}`, String(value));
+        if (missing && import.meta.env.DEV) {
+            console.error(`Missing translation key: ${key}`);
         }
 
-        return translation;
+        return interpolateTranslation(dictionary[key] ?? key, replacements);
     };
 
     return {

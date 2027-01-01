@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
-use App\Accounts\Http\Controllers\LocaleController;
-use App\Accounts\Http\Controllers\ProfileController;
-use App\Accounts\Http\Controllers\SecurityController;
-use App\Accounts\Http\Controllers\TimezoneController;
+use App\Accounts\Http\Controllers\Localization\LocaleController;
+use App\Accounts\Http\Controllers\Localization\TimezoneController;
+use App\Accounts\Http\Controllers\Profile\ProfileController;
+use App\Accounts\Http\Controllers\Security\SecurityController;
+use App\Integrations\Http\Controllers\OAuth\IntegrationsSettingsController;
 use App\Tenancy\Http\Middleware\InitializeTenantFromSession;
 use App\Tenancy\Http\Middleware\SetPermissionTeamContext;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 // Dossiers / Clients while browsing account settings.
 Route::middleware([
     'auth',
+    'verified',
     InitializeTenantFromSession::class,
     SetPermissionTeamContext::class,
 ])->group(function (): void {
@@ -39,6 +41,9 @@ Route::middleware([
     Route::put('settings/password', [SecurityController::class, 'update'])
         ->middleware('throttle:6,1')
         ->name('user-password.update');
+
+    Route::get('settings/integrations', [IntegrationsSettingsController::class, 'edit'])
+        ->name('integrations.edit');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 

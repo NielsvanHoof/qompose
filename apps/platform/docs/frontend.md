@@ -7,13 +7,13 @@ How the Inertia React UI is organized and written. For the backend → frontend 
 | Piece | Role |
 |-------|------|
 | Inertia React 19 | SPA pages via `@inertiajs/react` |
-| Vite 8 | Build and dev server |
+| Vite+ | Build, dev, format (Oxfmt), lint (Oxlint) via `vp` |
 | Tailwind 4 | Styling |
 | Wayfinder | Generated `@/actions` and `@/routes` helpers |
 | spatie/laravel-typescript-transformer | PHP Data → `resources/js/types/generated/` |
 | shadcn/ui | Primitives in `components/ui` (see `components.json`) |
-| Biome | Lint and import boundaries (`biome.json`) |
-| Vitest | Co-located unit/component tests under `resources/js` |
+| Oxlint | Lint and import boundaries (`vite.lint.ts`) |
+| Vite+ test | Co-located unit/component tests under `resources/js` (`vp test`; import from `vite-plus/test`) |
 | Laravel Echo | Real-time (Reverb) where used |
 
 ## Directory map
@@ -36,7 +36,7 @@ resources/js/
 
 | Group | Contents |
 |-------|----------|
-| `ui/` | shadcn primitives (vendored, Biome-ignored) |
+| `ui/` | shadcn primitives (vendored, Oxlint-ignored) |
 | `primitives/` | Single-purpose building blocks (`heading`, `input-error`, `empty-state`, …) |
 | `data/` | `data-table`, `index-list`, `index-query/`, `sortable/` |
 | `forms/` | `file-dropzone`, `date-picker` |
@@ -52,7 +52,7 @@ Co-locate domain hooks as `use-*.ts` next to the feature that owns them, or unde
 
 ## Import rules
 
-Import boundaries are enforced by Biome — see [`biome.json`](../biome.json).
+Import boundaries are enforced by Oxlint — see [`vite.lint.ts`](../vite.lint.ts).
 
 - `components/` must not import from `features/`.
 - `pages/` must not be imported from elsewhere.
@@ -99,7 +99,7 @@ vendor/bin/sail artisan typescript:transform
 Alias generated types in `features/<domain>/types.ts`:
 
 ```ts
-export type Dossier = App.Dossiers.Data.DossierShowData;
+export type Dossier = App.Dossiers.Data.Lifecycle.DossierShowData;
 ```
 
 Add fields on the PHP Data object, then regenerate. Do not hand-edit `types/generated/`, `actions/`, or `routes/`. CI fails if committed generated output is stale.
@@ -117,7 +117,7 @@ See [Permissions](permissions.md) for how abilities are defined on the backend.
 
 ## Localization
 
-User-facing copy uses **JSON sentence keys** in `lang/en.json` and `lang/nl.json`. Consume with `useTranslation()` → `t('Full sentence')` on the frontend, or `__('Full sentence')` in PHP for toasts and notifications.
+User-facing copy uses **JSON sentence keys** in `app/<Domain>/lang/{en,nl}.json`. Consume with `useTranslation()` → `t('Full sentence')` on the frontend, or `__('Full sentence')` in PHP for toasts and notifications. Placement is derived by `php artisan lang:organize` from call sites; do not hand-edit the domain files or recreate `lang/{locale}.json` (the base path merges last and would silently override every domain).
 
 Keep `lang/{locale}/*.php` for framework bags only (validation, auth, passwords, pagination). Do not add new dotted short keys for UI copy.
 
@@ -134,8 +134,7 @@ Translations are loaded via `LoadFrontendTranslationsAction` and shared to Inert
 
 - **Vitest** — tests live in a `tests/` subfolder next to what they cover, not beside the implementation file: `features/<domain>/tests/...`, `hooks/tests/...`, `lib/tests/...`, `components/<group>/tests/...`, mirroring the path of the file under test. Run with `npm test`.
 - **Pest Feature tests** — assert HTTP/Inertia contracts server-side. See [Testing](testing.md).
-
-The Pest browser plugin is installed but not used yet. Prefer Feature tests with `assertInertia` over browser automation unless you explicitly adopt Playwright.
+- **Pest browser tests** — a small smoke suite in `tests/Browser`. Prefer Feature tests with `assertInertia` for anything they can reach. See [Browser checks](testing.md#browser-checks).
 
 ## Codegen checklist
 

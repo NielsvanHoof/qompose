@@ -1,10 +1,12 @@
 import { Head } from '@inertiajs/react';
 import StatusMessage from '@/components/primitives/status-message';
 import PortalDocumentRequestsCard from '@/features/document-requests/portal/portal-document-requests-card';
+import PortalDossierSwitcher from '@/features/portal/portal-dossier-switcher';
 import PortalProgressOverview from '@/features/portal/portal-progress-overview';
 import PortalSessionNotice from '@/features/portal/portal-session-notice';
 import type {
     PortalDossier,
+    PortalDossierSummary,
     PortalFirm,
     PortalSession,
 } from '@/features/portal/types';
@@ -12,17 +14,17 @@ import { useFormatters } from '@/hooks/use-formatters';
 import { useTranslation } from '@/hooks/use-translation';
 import PortalShell from '@/layouts/portal/portal-shell';
 
-/**
- * Client portal dossier page — magic-link access, no staff layout.
- */
 export default function PortalShow({
     firm,
     dossier,
     session,
+    other_dossiers: otherDossiers = [],
 }: {
     firm: PortalFirm;
     dossier: PortalDossier;
     session: PortalSession;
+    /** Empty for a link that opens this dossier and nothing else. */
+    other_dossiers?: PortalDossierSummary[];
 }) {
     const { t } = useTranslation();
     const { formatDateTime } = useFormatters();
@@ -54,6 +56,8 @@ export default function PortalShow({
             >
                 <PortalSessionNotice idleExpiresAt={session.idle_expires_at} />
 
+                <PortalDossierSwitcher otherDossiers={otherDossiers} />
+
                 {dossier.status === 'completed' && (
                     <StatusMessage>
                         {t(
@@ -63,9 +67,9 @@ export default function PortalShow({
                 )}
 
                 {dossier.status !== 'completed' ? (
-                    <p className="rounded-xl border border-border/70 bg-card px-4 py-3 text-base text-pretty text-muted-foreground shadow-xs">
+                    <p className="border-border/70 bg-card text-muted-foreground rounded-xl border px-4 py-3 text-base text-pretty shadow-xs">
                         {t(
-                            'Your answers are saved as you go. You can close this page and return to your link later.',
+                            'Each answer is saved when you submit it. You can stop at any time and continue later with the same link.',
                         )}
                     </p>
                 ) : null}
@@ -76,6 +80,7 @@ export default function PortalShow({
                 />
 
                 <PortalDocumentRequestsCard
+                    dossierId={dossier.id}
                     firmName={firm.name}
                     documentRequests={dossier.document_requests}
                     nextIncompleteRequestId={
@@ -83,10 +88,10 @@ export default function PortalShow({
                     }
                 />
 
-                <div className="space-y-1 text-center text-sm text-pretty text-muted-foreground">
+                <div className="text-muted-foreground space-y-1 text-center text-sm text-pretty">
                     <p>
                         {t(
-                            'This is a secure upload page for :firm. Do not share this link.',
+                            'This is a private link for :firm. Keep it confidential.',
                             { firm: firm.name },
                         )}
                     </p>

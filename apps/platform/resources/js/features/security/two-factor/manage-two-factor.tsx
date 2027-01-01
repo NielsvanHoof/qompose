@@ -9,13 +9,13 @@ import { useTwoFactorAuth } from '@/features/security/two-factor/use-two-factor-
 import { useTranslation } from '@/hooks/use-translation';
 import { disable, enable } from '@/routes/two-factor';
 
-export type Props = {
+export type ManageTwoFactorProps = {
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
 };
 
-export default function ManageTwoFactor(props: Props) {
+export default function ManageTwoFactor(props: ManageTwoFactorProps) {
     const requiresConfirmation = props.requiresConfirmation ?? false;
     const twoFactorEnabled = props.twoFactorEnabled ?? false;
     const { t } = useTranslation();
@@ -53,9 +53,9 @@ export default function ManageTwoFactor(props: Props) {
         >
             {twoFactorEnabled ? (
                 <div className="flex flex-col items-start justify-start space-y-4">
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-muted-foreground text-sm">
                         {t(
-                            'You will be prompted for a secure, random pin during login, which you can retrieve from the TOTP-supported application on your phone.',
+                            'At sign-in, enter the 6-digit code from your authenticator app (such as Google Authenticator or 1Password).',
                         )}
                     </p>
 
@@ -81,9 +81,9 @@ export default function ManageTwoFactor(props: Props) {
                 </div>
             ) : (
                 <div className="flex flex-col items-start justify-start space-y-4">
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-muted-foreground text-sm">
                         {t(
-                            'When you enable two-factor authentication, you will be prompted for a secure pin during login. This pin can be retrieved from a TOTP-supported application on your phone.',
+                            'When you enable two-factor authentication, you will enter a 6-digit code from your authenticator app at sign-in.',
                         )}
                     </p>
 

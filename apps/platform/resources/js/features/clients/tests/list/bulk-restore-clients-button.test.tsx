@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
@@ -84,7 +84,7 @@ describe('BulkRestoreClientsButton', () => {
 
         expect(
             await screen.findByRole('alertdialog', {
-                name: 'Restore :count clients?',
+                name: 'Restore 2 clients?',
             }),
         ).toBeInTheDocument();
     });
@@ -97,7 +97,7 @@ describe('BulkRestoreClientsButton', () => {
         // is the difference between a surprised user and an informed one.
         expect(
             await screen.findByText(
-                'The selected clients will appear in lists again. Their dossiers stay archived until restored separately.',
+                'The selected clients will be visible again. Their dossiers stay archived until you restore them separately.',
             ),
         ).toBeInTheDocument();
     });

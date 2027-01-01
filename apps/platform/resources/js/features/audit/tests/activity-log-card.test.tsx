@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ActivityLogEntry } from '@/features/audit/types';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
 import type { SimplePaginated } from '@/types/pagination';
@@ -69,7 +69,7 @@ describe('ActivityLogCard', () => {
         expect(screen.getByText('No audit events yet')).toBeInTheDocument();
         expect(
             screen.getByText(
-                'Audit events will appear here as your team works in this workspace.',
+                'No activity yet. Actions your team takes will show up here.',
             ),
         ).toBeInTheDocument();
     });

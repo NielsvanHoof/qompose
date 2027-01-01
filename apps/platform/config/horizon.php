@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Platform\Support\WorkerQueues;
+use App\Platform\Support\Observability\WorkerQueues;
 use App\Shared\Http\Middleware\AddHorizonCspNonce;
 use Illuminate\Support\Str;
 
@@ -105,6 +105,7 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:broadcasts' => 60,
         'redis:ocr' => 120,
         'redis:transcription' => 120,
         'redis:dossier-export' => 180,

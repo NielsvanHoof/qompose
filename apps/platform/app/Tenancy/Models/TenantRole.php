@@ -41,10 +41,10 @@ use Spatie\Permission\Models\Role as SpatieRole;
  * @property-read Collection<int, User> $users
  * @property-read int|null $users_count
  *
- * @method static Builder<static>|TenantRole newModelQuery()
- * @method static Builder<static>|TenantRole newQuery()
+ * @method static Builder<static> newModelQuery()
+ * @method static Builder<static> newQuery()
  * @method static Builder<static>|TenantRole permission($permissions, bool $without = false)
- * @method static Builder<static>|TenantRole query()
+ * @method static Builder<static> query()
  * @method static Builder<static>|TenantRole whereCreatedAt($value)
  * @method static Builder<static>|TenantRole whereGuardName($value)
  * @method static Builder<static>|TenantRole whereId($value)
@@ -84,6 +84,36 @@ final class TenantRole extends SpatieRole
     public function isOwner(): bool
     {
         return $this->systemRole() === RoleEnum::Owner;
+    }
+
+    /**
+     * Bind only roles for the current workspace.
+     *
+     * Spatie roles are team-scoped in queries we write, but route model binding
+     * uses an unscoped find-by-id. Without this, another firm's role id would
+     * resolve and rely on a controller abort.
+     *
+     * Query via self::query(), not $this->newQuery(). ide-helper marks
+     * newQuery() as @method static, and phpstan-strict-rules then flags an
+     * instance call as staticMethod.dynamicCall.
+     */
+    #[Override]
+    public function resolveRouteBinding($value, $field = null): ?static
+    {
+        $field ??= $this->getRouteKeyName();
+        $tenant = Tenant::current();
+
+        if (! $tenant instanceof Tenant) {
+            return null;
+        }
+
+        /** @var static|null $role */
+        $role = self::query()
+            ->where($this->qualifyColumn($field), $value)
+            ->where($this->qualifyColumn('tenant_id'), $tenant->getKey())
+            ->first();
+
+        return $role;
     }
 
     /**

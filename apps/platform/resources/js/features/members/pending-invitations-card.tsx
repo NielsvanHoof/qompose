@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import TenantInvitationController from '@/actions/App/Tenancy/Http/Controllers/TenantInvitationController';
+import TenantInvitationController from '@/actions/App/Tenancy/Http/Controllers/Invitations/TenantInvitationController';
 import IndexList from '@/components/data/index-list';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import EmptyState from '@/components/primitives/empty-state';
@@ -39,7 +39,7 @@ export default function PendingInvitationsCard({
                         variant="compact"
                         title={t('No pending invitations')}
                         description={t(
-                            'Invited members will appear here until they accept.',
+                            'No pending invitations. People you invite will show here until they join.',
                         )}
                     />
                 </CardContent>
@@ -70,7 +70,7 @@ export default function PendingInvitationsCard({
                                 <p className="font-medium">
                                     {invitation.email}
                                 </p>
-                                <p className="text-sm text-muted-foreground">
+                                <p className="text-muted-foreground text-sm">
                                     {invitation.role_label} ·{' '}
                                     {t('Expires :date', {
                                         date: formatDateTime(

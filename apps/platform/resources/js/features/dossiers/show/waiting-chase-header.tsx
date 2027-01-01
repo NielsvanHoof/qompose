@@ -1,5 +1,6 @@
 import { Mail, TriangleAlert } from 'lucide-react';
 import { Alert, AlertTitle } from '@/components/ui/alert';
+import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import DossierReminderComposeDialog from '@/features/dossiers/follow-up/dossier-reminder-compose-dialog';
 import { useDossierCapabilities } from '@/features/dossiers/permissions/dossier-permissions-context';
@@ -32,6 +33,8 @@ export default function WaitingChaseHeader({
     const { formatDate } = useFormatters();
     const { canSendReminder } = useDossierCapabilities();
 
+    // Nothing to chase yet; the next-step card carries the send button.
+    const isDraft = dossier.status === 'draft';
     const activeGrant = validAccessGrants(dossier.access_grants)[0] ?? null;
     const hasEverSentLink = dossier.access_grants.length > 0;
     const canRemind = canSendReminder && dossier.has_outstanding_client_items;
@@ -47,7 +50,7 @@ export default function WaitingChaseHeader({
                     {openCount === 1
                         ? t('1 item open')
                         : t(':count items open', { count: openCount })}
-                    <span className="font-normal text-muted-foreground">
+                    <span className="text-muted-foreground font-normal">
                         {' · '}
                         {dossier.last_client_message_sent_at
                             ? t('last asked :date', {
@@ -59,8 +62,8 @@ export default function WaitingChaseHeader({
                     </span>
                 </p>
 
-                {activeGrant ? (
-                    <p className="text-xs text-muted-foreground">
+                {isDraft ? null : activeGrant ? (
+                    <p className="text-muted-foreground text-xs">
                         {t('Portal link expires :date', {
                             date: formatDate(activeGrant.expires_at),
                         })}
@@ -73,22 +76,30 @@ export default function WaitingChaseHeader({
                 )}
             </div>
 
-            <div className="shrink-0">
-                {canRemind ? (
-                    <DossierReminderComposeDialog dossierId={dossier.id} />
-                ) : (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={onSelectAccess}
-                    >
-                        <Mail aria-hidden />
-                        {hasEverSentLink
-                            ? t('Open access')
-                            : t('Invite client')}
-                    </Button>
-                )}
-            </div>
+            {isDraft ? null : (
+                <div className="shrink-0">
+                    {canRemind ? (
+                        <DossierReminderComposeDialog
+                            dossierId={dossier.id}
+                            trigger={
+                                <Button type="button" variant="outline">
+                                    <Send aria-hidden="true" />
+                                    {t('Send reminder')}
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={onSelectAccess}
+                        >
+                            <Mail aria-hidden />
+                            {t('Open access')}
+                        </Button>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

@@ -35,8 +35,12 @@ const AUTHORIZATION_NOT_VIA_GATE = [
     'firms.store' => 'current-user-only: any authenticated user may create a firm.',
     'onboarding.firm.create' => 'current-user-only: first-run firm setup.',
     'onboarding.firm.store' => 'current-user-only: first-run firm setup.',
+    'integrations.edit' => 'current-user-only: own linked OAuth providers.',
     'language.edit' => 'current-user-only: own locale preference.',
     'language.update' => 'current-user-only: own locale preference.',
+    'oauth.callback' => 'token-credential: Socialite state + existing user match (no JIT).',
+    'oauth.destroy' => 'current-user-only: unlink own OAuth connection (RequirePassword).',
+    'oauth.redirect' => 'public: starts Socialite; link intent only when already authenticated.',
     'profile.edit' => 'current-user-only: own profile.',
     'profile.update' => 'current-user-only: own profile.',
     'profile.destroy' => 'current-user-only: own account.',
@@ -48,7 +52,6 @@ const AUTHORIZATION_NOT_VIA_GATE = [
     'firms.activate' => 'membership-check: ActiveTenantController asserts User::canAccessTenant.',
 
     // no-resource — the request names no resource to authorize against.
-    'workspaces.upload-tickets.store' => 'no-resource: signs a PUT into the current workspace staging prefix. The tenant comes from the route binding, which the workspace middleware stack has already validated membership for, and ClaimUploadTicketAction re-checks it when the ticket is spent.',
 
     // middleware — the route group is gated before the controller runs.
     'platform.support.index' => 'middleware: EnsurePlatformSupport.',
@@ -60,11 +63,12 @@ const AUTHORIZATION_NOT_VIA_GATE = [
     // portal-grant — guest clients are not Users; the grant plus the transition
     // rules in DocumentRequestTransitions::canSubmit are the authorization.
     'portal.show' => 'portal-grant: ResolveClientPortalGrant middleware.',
-    'portal.document-requests.answer' => 'portal-grant: grant + dossier match + canSubmit + field visibility.',
-    'portal.document-requests.upload' => 'portal-grant: grant + dossier match + canSubmit.',
-    'portal.document-requests.uploaded-documents.destroy' => 'portal-grant: grant + dossier match + allow_multiple + status check.',
-    'portal.document-requests.uploaded-documents.download' => 'portal-grant: grant + dossier match + parent match + malware verdict. No RequirePassword: a portal client has no account.',
-    'portal.upload-tickets.store' => 'portal-grant: grant only. A ticket authorises a write into the staging prefix of the granted dossier\'s tenant and nothing more; which dossier it lands on is decided when it is claimed.',
+    'portal.dossiers.show' => 'portal-grant: grant + ResolveGrantedDossierQuery, which is the one definition of which dossiers a link opens.',
+    'portal.document-requests.answer' => 'portal-grant: grant + ResolveGrantedDossierQuery + canSubmit + field visibility.',
+    'portal.document-requests.upload' => 'portal-grant: grant + ResolveGrantedDossierQuery + canSubmit.',
+    'portal.document-requests.uploaded-documents.destroy' => 'portal-grant: grant + ResolveGrantedDossierQuery + allow_multiple + status check.',
+    'portal.document-requests.uploaded-documents.download' => 'portal-grant: grant + ResolveGrantedDossierQuery + parent match + malware verdict. No RequirePassword: a portal client has no account.',
+    'portal.upload-tickets.store' => 'portal-grant: grant + ResolveGrantedDossierQuery on the requested dossier_id. The dossier used to be implied by the grant; once one link can open several, an unchecked ticket would sign a PUT into any dossier\'s tenant.',
 
     // token-credential — a hashed/signed token is the credential, for guests.
     'invitations.show' => 'token-credential: invitation token.',
@@ -112,7 +116,7 @@ function methodSource(ReflectionMethod $method): string
  */
 function consultsGate(string $source): bool
 {
-    return array_any(['->can(', '->cannot(', 'Gate::', '->allows(', '->denies(', '$this->authorize('], fn (string $needle): bool => str_contains($source, $needle));
+    return array_any(['->can(', '->cannot(', 'Gate::', '->allows(', '->denies(', '$this->authorize(', '->hasTenantPermission('], fn (string $needle): bool => str_contains($source, $needle));
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import WorkspaceRoleController from '@/actions/App/Tenancy/Http/Controllers/WorkspaceRoleController';
+import WorkspaceRoleController from '@/actions/App/Tenancy/Http/Controllers/Roles/WorkspaceRoleController';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import { Button, LinkButton } from '@/components/ui/button';
 import {
@@ -85,18 +85,20 @@ export default function RoleManagementCard({
                     </div>
 
                     {customRoles.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-muted-foreground text-sm">
                             {t('No custom roles yet.')}
                         </p>
                     ) : (
                         customRoles.map((role) => (
                             <div
                                 key={role.value}
-                                className="flex items-center justify-between rounded-md border px-3 py-2"
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2"
                             >
-                                <div>
-                                    <p className="font-medium">{role.label}</p>
-                                    <p className="text-xs text-muted-foreground">
+                                <div className="min-w-0">
+                                    <p className="truncate font-medium">
+                                        {role.label}
+                                    </p>
+                                    <p className="text-muted-foreground text-xs">
                                         {role.member_count === 1
                                             ? t('1 member')
                                             : t(':count members', {
@@ -104,7 +106,7 @@ export default function RoleManagementCard({
                                               })}
                                     </p>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <LinkButton
                                         variant="outline"
                                         size="sm"

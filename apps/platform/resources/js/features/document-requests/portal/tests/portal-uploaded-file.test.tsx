@@ -1,16 +1,12 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { PortalDocumentRequest } from '@/features/document-requests/types';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
 vi.mock('@/hooks/use-formatters', () => mockUseFormatters());
 vi.mock('@inertiajs/react', () => ({
-    Form: ({
-        children,
-    }: {
-        children?: ((props: Record<string, unknown>) => unknown) | unknown;
-    }) =>
+    Form: ({ children }: { children?: unknown }) =>
         typeof children === 'function'
             ? children({ errors: {}, processing: false, submit: () => {} })
             : children,
@@ -66,12 +62,15 @@ describe('PortalFileRequestContent uploads', () => {
     it('lets the client retrieve a file they uploaded', () => {
         render(
             <PortalFileRequestContent
+                dossierId={9}
                 documentRequest={fileRequest()}
                 canRespond={false}
             />,
         );
 
-        const link = screen.getByRole('link', { name: 'Download :filename' });
+        const link = screen.getByRole('link', {
+            name: 'Download payslip-january.pdf',
+        });
 
         expect(link).toHaveAttribute(
             'href',
@@ -82,6 +81,7 @@ describe('PortalFileRequestContent uploads', () => {
     it('offers the download even when the item is locked for review', () => {
         render(
             <PortalFileRequestContent
+                dossierId={9}
                 documentRequest={fileRequest({ status: 'accepted' })}
                 canRespond={false}
             />,
@@ -89,16 +89,19 @@ describe('PortalFileRequestContent uploads', () => {
 
         // Reading back what you sent is not the same permission as changing it.
         expect(
-            screen.getByRole('link', { name: 'Download :filename' }),
+            screen.getByRole('link', { name: 'Download payslip-january.pdf' }),
         ).toBeInTheDocument();
         expect(
-            screen.queryByRole('button', { name: 'Remove :filename' }),
+            screen.queryByRole('button', {
+                name: 'Remove payslip-january.pdf',
+            }),
         ).not.toBeInTheDocument();
     });
 
     it('keeps remove available alongside download on multi-file items', () => {
         render(
             <PortalFileRequestContent
+                dossierId={9}
                 documentRequest={fileRequest({
                     can_respond: true,
                     configuration: {
@@ -111,16 +114,17 @@ describe('PortalFileRequestContent uploads', () => {
         );
 
         expect(
-            screen.getByRole('link', { name: 'Download :filename' }),
+            screen.getByRole('link', { name: 'Download payslip-january.pdf' }),
         ).toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: 'Remove :filename' }),
+            screen.getByRole('button', { name: 'Remove payslip-january.pdf' }),
         ).toBeInTheDocument();
     });
 
     it('renders one download per file', () => {
         render(
             <PortalFileRequestContent
+                dossierId={9}
                 documentRequest={fileRequest({
                     uploaded_documents: [
                         {
@@ -142,7 +146,7 @@ describe('PortalFileRequestContent uploads', () => {
         );
 
         expect(
-            screen.getAllByRole('link', { name: 'Download :filename' }),
+            screen.getAllByRole('link', { name: /^Download / }),
         ).toHaveLength(2);
     });
 });

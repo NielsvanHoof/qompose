@@ -36,6 +36,9 @@ use function is_string;
  * @property int $tenant_id
  * @property string $title
  * @property string|null $reference
+ * @property int|null $period_year
+ * @property string|null $period_label
+ * @property int|null $rolled_from_dossier_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property int $client_id
@@ -63,13 +66,16 @@ use function is_string;
  * @property-read EloquentCollection<int, DossierExport> $exports
  * @property-read int|null $exports_count
  * @property-read User|null $responsibleUser
+ * @property-read Dossier|null $rolledFromDossier
+ * @property-read EloquentCollection<int, Dossier> $rolledOverDossiers
+ * @property-read int|null $rolled_over_dossiers_count
  * @property-read Tenant $tenant
  *
  * @method static DossierFactory factory($count = null, $state = [])
- * @method static EloquentBuilder<static>|Dossier newModelQuery()
- * @method static EloquentBuilder<static>|Dossier newQuery()
+ * @method static EloquentBuilder<static> newModelQuery()
+ * @method static EloquentBuilder<static> newQuery()
  * @method static EloquentBuilder<static>|Dossier onlyTrashed()
- * @method static EloquentBuilder<static>|Dossier query()
+ * @method static EloquentBuilder<static> query()
  * @method static EloquentBuilder<static>|Dossier whereClientId($value)
  * @method static EloquentBuilder<static>|Dossier whereCreatedAt($value)
  * @method static EloquentBuilder<static>|Dossier whereDeletedAt($value)
@@ -78,7 +84,10 @@ use function is_string;
  * @method static EloquentBuilder<static>|Dossier whereLastClientMessageSentAt($value)
  * @method static EloquentBuilder<static>|Dossier whereLastClientOpenedAt($value)
  * @method static EloquentBuilder<static>|Dossier whereNextReminderAt($value)
+ * @method static EloquentBuilder<static>|Dossier wherePeriodLabel($value)
+ * @method static EloquentBuilder<static>|Dossier wherePeriodYear($value)
  * @method static EloquentBuilder<static>|Dossier whereReference($value)
+ * @method static EloquentBuilder<static>|Dossier whereRolledFromDossierId($value)
  * @method static EloquentBuilder<static>|Dossier whereReminderIntervalDays($value)
  * @method static EloquentBuilder<static>|Dossier whereResponsibleUserId($value)
  * @method static EloquentBuilder<static>|Dossier whereStatus($value)
@@ -107,6 +116,9 @@ final class Dossier extends TenantOwnedModel
         'client_id',
         'title',
         'reference',
+        'period_year',
+        'period_label',
+        'rolled_from_dossier_id',
         'status',
         'responsible_user_id',
         'due_date',
@@ -145,14 +157,17 @@ final class Dossier extends TenantOwnedModel
      * `clients.name` is a qualified column (dot kept as-is by qualifyColumn) so
      * archive/live search can match the related client without a denormalized field.
      *
-     * @return array{id: int, title: string, reference: string, 'clients.name': string}
+     * Omit integer `id`: DatabaseEngine ILIKEs every key, and Postgres has no
+     * bigint ILIKE — a title search would 500. TenantScope already constrains rows.
+     *
+     * @return array{title: string, reference: string, period_label: string, 'clients.name': string}
      */
     public function toSearchableArray(): array
     {
         return [
-            'id' => $this->id,
             'title' => $this->title,
             'reference' => $this->reference ?? '',
+            'period_label' => $this->period_label ?? '',
             // Empty on the fresh model Scout uses for column discovery (avoids N+1).
             // Loaded for collection-engine hits when the model exists in the DB.
             'clients.name' => $this->clientNameForSearch(),
@@ -255,6 +270,26 @@ final class Dossier extends TenantOwnedModel
     }
 
     /**
+     * The previous period's dossier this one was rolled over from.
+     *
+     * @return BelongsTo<Dossier, $this>
+     */
+    public function rolledFromDossier(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'rolled_from_dossier_id');
+    }
+
+    /**
+     * Later periods rolled over from this dossier.
+     *
+     * @return HasMany<Dossier, $this>
+     */
+    public function rolledOverDossiers(): HasMany
+    {
+        return $this->hasMany(self::class, 'rolled_from_dossier_id');
+    }
+
+    /**
      * @return HasMany<AudioRecording, $this>
      */
     public function audioRecordings(): HasMany
@@ -268,6 +303,27 @@ final class Dossier extends TenantOwnedModel
     public function clientAccessGrants(): HasMany
     {
         return $this->hasMany(ClientAccessGrant::class);
+    }
+
+    /**
+     * Standing client links that also open this dossier.
+     *
+     * Keyed on the client, not this dossier, because that is what a client-level
+     * grant is scoped to. Staff need to see these on the dossier: revoking the
+     * dossier's own link while one of these is live would look like cutting
+     * access off when it is not.
+     *
+     * Whether a live one actually reaches this dossier is still decided by
+     * FetchReachableDossiersQuery — this relation only narrows the candidates.
+     *
+     * @return HasMany<ClientAccessGrant, $this>
+     */
+    public function clientLevelAccessGrants(): HasMany
+    {
+        $relation = $this->hasMany(ClientAccessGrant::class, 'client_id', 'client_id');
+        $relation->getQuery()->getQuery()->whereNull('dossier_id');
+
+        return $relation;
     }
 
     /**
@@ -298,6 +354,7 @@ final class Dossier extends TenantOwnedModel
     {
         return [
             'status' => DossierStatus::class,
+            'period_year' => 'integer',
             'due_date' => 'date',
             'reminder_interval_days' => 'integer',
             'next_reminder_at' => 'datetime',

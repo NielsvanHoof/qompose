@@ -17,7 +17,7 @@ use function is_numeric;
  *
  * Only writes that can actually move a cached number evict. This used to fire on
  * every `saved`, which meant renaming a client, retitling a dossier or reordering
- * a questionnaire item all threw away the sixteen aggregate counts behind the
+ * a questionnaire item all threw away the aggregate counts behind the
  * dashboard — and `saved` fires even when nothing changed at all. DocumentRequest
  * is the model that made this matter: it is written on every client answer and
  * every staff review, so the 300s cache was rarely warm on a busy firm.

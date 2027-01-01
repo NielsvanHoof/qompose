@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Audit\Enums\AuditEvent;
 use App\Audit\Models\Activity;
-use App\ClientPortal\Actions\CreateClientAccessGrantAction;
+use App\ClientPortal\Actions\Access\CreateClientAccessGrantAction;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
@@ -34,7 +34,7 @@ test('staff can view system and firm templates', function (): void {
         ->get(workspaceRoute('workspaces.templates.index', $tenant))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('questionnaires/index')
+            ->component('workspaces/questionnaires/index')
             ->has('system_templates.data', 4)
             ->where('system_templates.total', 4)
             ->has('firm_templates.data', 1)
@@ -71,7 +71,7 @@ test('owner can create view update and delete a firm template', function (): voi
         ->get(workspaceRoute('workspaces.templates.create', $tenant))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('questionnaires/create')
+            ->component('workspaces/questionnaires/create')
             ->has('categories'));
 
     // Omit description so CreateQuestionnaireTemplateAction's null branch is exercised.
@@ -109,7 +109,7 @@ test('owner can create view update and delete a firm template', function (): voi
     $this->get(workspaceRoute('workspaces.templates.show', $tenant, ['template' => $template]))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('questionnaires/show')
+            ->component('workspaces/questionnaires/show')
             ->where('template.id', $template->id)
             ->where('template.name', 'Firm onboarding pack')
             ->where('template.description', null)
@@ -504,19 +504,19 @@ test('guest can submit text, date, and boolean answers through the portal', func
         'documentRequest' => $textRequest->id,
     ]), [
         'answer_text' => 'Keizersgracht 1, Amsterdam',
-    ])->assertRedirect(route('portal.show'));
+    ])->assertRedirect(route('portal.dossiers.show', ['dossier' => $dossier->id]));
 
     $this->post(route('portal.document-requests.answer', [
         'documentRequest' => $booleanRequest->id,
     ]), [
         'answer_boolean' => true,
-    ])->assertRedirect(route('portal.show'));
+    ])->assertRedirect(route('portal.dossiers.show', ['dossier' => $dossier->id]));
 
     $this->post(route('portal.document-requests.answer', [
         'documentRequest' => $dateRequest->id,
     ]), [
         'answer_text' => '2026-07-27',
-    ])->assertRedirect(route('portal.show'));
+    ])->assertRedirect(route('portal.dossiers.show', ['dossier' => $dossier->id]));
 
     actingInWorkspace($tenant);
 

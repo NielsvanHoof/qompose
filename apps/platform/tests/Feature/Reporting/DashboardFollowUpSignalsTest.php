@@ -3,14 +3,16 @@
 declare(strict_types=1);
 
 use App\ClientPortal\Models\ClientAccessGrant;
+use App\ClientPortal\Notifications\Outreach\ClientPortalReminderNotification;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
-use App\Reporting\Queries\FetchDashboardFollowUpSignalsQuery;
+use App\Reporting\Queries\Dashboard\FetchDashboardFollowUpSignalsQuery;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Notification;
 
 covers(FetchDashboardFollowUpSignalsQuery::class);
 
@@ -41,9 +43,9 @@ function followUpDossier(object $tenant, object $client, array $attributes = [])
     return $dossier;
 }
 
-function followUpSignals(object $tenant): object
+function followUpSignals(object $tenant, bool $canSendReminders = false): object
 {
-    return resolve(FetchDashboardFollowUpSignalsQuery::class)->handle($tenant);
+    return resolve(FetchDashboardFollowUpSignalsQuery::class)->handle($tenant, $canSendReminders);
 }
 
 describe('invited but never opened', function (): void {
@@ -203,6 +205,76 @@ describe('expiring portal links', function (): void {
         ]);
 
         expect(followUpSignals($tenant)->expiringLinks)->toBeEmpty();
+    });
+});
+
+test('a dossier with a newer live link is not flagged for its old one', function (): void {
+    ['tenant' => $tenant] = provisionWorkspace();
+    $client = Client::factory()->create(['tenant_id' => $tenant->id]);
+    $dossier = followUpDossier($tenant, $client);
+
+    foreach ([1, 7] as $days) {
+        ClientAccessGrant::factory()->create([
+            'tenant_id' => $tenant->id,
+            'dossier_id' => $dossier->id,
+            'expires_at' => now()->addDays($days),
+        ]);
+    }
+
+    expect(followUpSignals($tenant)->expiringLinks)->toBeEmpty();
+
+    // A revoked link cannot stand in for the one about to lapse.
+    ClientAccessGrant::query()->latest('expires_at')->firstOrFail()
+        ->forceFill(['revoked_at' => now()])->save();
+
+    expect(followUpSignals($tenant)->expiringLinks)->toHaveCount(1);
+});
+
+describe('reminding from the dashboard', function (): void {
+    test('only dossiers with outstanding items can be reminded', function (): void {
+        ['tenant' => $tenant] = provisionWorkspace();
+        $client = Client::factory()->create(['tenant_id' => $tenant->id]);
+
+        $waiting = followUpDossier($tenant, $client, ['last_client_message_sent_at' => now()->subDays(9)]);
+        Dossier::factory()->create([
+            'tenant_id' => $tenant->id,
+            'client_id' => $client->id,
+            'last_client_message_sent_at' => now()->subDays(8),
+        ]);
+
+        $remindable = collect(followUpSignals($tenant, canSendReminders: true)->neverOpened)
+            ->where('canRemind', true);
+
+        expect($remindable->pluck('id')->all())->toBe([$waiting->id])
+            ->and(followUpSignals($tenant)->neverOpened[0]->canRemind)->toBeFalse();
+    });
+
+    test('a quiet client contacted today is marked as such', function (): void {
+        ['tenant' => $tenant] = provisionWorkspace();
+        $client = Client::factory()->create(['tenant_id' => $tenant->id]);
+
+        followUpDossier($tenant, $client, [
+            'last_client_opened_at' => now()->subDays(20),
+            'last_client_message_sent_at' => now(),
+        ]);
+
+        expect(followUpSignals($tenant)->goneQuiet[0]->contactedToday)->toBeTrue();
+    });
+
+    test('sending one returns to the dashboard', function (): void {
+        Notification::fake();
+
+        ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
+        $client = Client::factory()->create(['tenant_id' => $tenant->id]);
+        $dossier = followUpDossier($tenant, $client);
+        $dashboard = workspaceRoute('workspaces.dashboard', $tenant);
+
+        $this->actingAs($owner)
+            ->from($dashboard)
+            ->post(workspaceRoute('workspaces.dossiers.reminders.store', $tenant, ['dossier' => $dossier]))
+            ->assertRedirect($dashboard);
+
+        Notification::assertSentOnDemand(ClientPortalReminderNotification::class);
     });
 });
 

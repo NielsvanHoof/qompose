@@ -5,11 +5,11 @@ declare(strict_types=1);
 use App\Accounts\Models\User;
 use App\Audit\Enums\AuditEvent;
 use App\Audit\Models\Activity;
-use App\ClientPortal\Actions\CreateClientAccessGrantAction;
+use App\ClientPortal\Actions\Access\CreateClientAccessGrantAction;
 use App\ClientPortal\Http\Middleware\ResolveClientPortalGrant;
-use App\ClientPortal\Listeners\LogClientPortalReminderSent;
+use App\ClientPortal\Listeners\Outreach\LogClientPortalReminderSent;
 use App\ClientPortal\Models\ClientAccessGrant;
-use App\ClientPortal\Notifications\ClientPortalReminderNotification;
+use App\ClientPortal\Notifications\Outreach\ClientPortalReminderNotification;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierReminderSource;
@@ -17,8 +17,11 @@ use App\Dossiers\Enums\DossierStatus;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Tenancy\Enums\Role;
+use Carbon\CarbonInterface;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -303,6 +306,51 @@ test('scheduled reminders that fail validation disable further sends and log the
         ->and($dossier->reminder_interval_days)->toBeNull();
 
     Notification::assertNothingSent();
+});
+
+test('one failing scheduled reminder does not hold back later dossiers or firms', function (): void {
+    Notification::fake();
+    Exceptions::fake();
+
+    $dossiers = collect(['First Firm', 'First Firm', 'Second Firm'])
+        ->groupBy(fn (string $firm): string => $firm)
+        ->flatMap(function (Collection $rows, string $firm): Collection {
+            ['tenant' => $tenant] = provisionWorkspace($firm);
+
+            return $rows->map(function () use ($tenant): Dossier {
+                $dossier = Dossier::factory()->create([
+                    'tenant_id' => $tenant->id,
+                    'client_id' => Client::factory()->create(['tenant_id' => $tenant->id])->id,
+                    'status' => DossierStatus::AwaitingClient,
+                    'reminder_interval_days' => 2,
+                    'next_reminder_at' => now()->subMinute(),
+                ]);
+                DocumentRequest::factory()->create([
+                    'tenant_id' => $tenant->id,
+                    'dossier_id' => $dossier->id,
+                    'status' => DocumentRequestStatus::Pending,
+                ]);
+
+                return $dossier;
+            });
+        });
+    [$failing, $sameFirm, $otherFirm] = $dossiers->all();
+
+    ClientAccessGrant::creating(function (ClientAccessGrant $grant) use ($failing): void {
+        throw_if($grant->dossier_id === $failing->id, RuntimeException::class, 'Simulated reminder failure.');
+    });
+
+    $this->artisan('dossiers:send-reminders')->assertFailed();
+
+    $nextReminderAt = fn (Dossier $dossier): ?CarbonInterface => Dossier::queryWithoutTenantScope()
+        ->findOrFail($dossier->id)
+        ->next_reminder_at;
+
+    Notification::assertCount(2);
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Simulated reminder failure.');
+    expect($nextReminderAt($failing)?->isPast())->toBeTrue()
+        ->and($nextReminderAt($sameFirm)?->isFuture())->toBeTrue()
+        ->and($nextReminderAt($otherFirm)?->isFuture())->toBeTrue();
 });
 
 test('portal reports progress and records the latest client open', function (): void {

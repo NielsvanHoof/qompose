@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Dossiers\Actions\Uploads;
 
-use App\Dossiers\Data\UploadTicketData;
+use App\Dossiers\Data\Uploads\UploadTicketData;
 use App\Dossiers\Enums\UploadPurpose;
-use App\Dossiers\Support\DocumentPresigner;
-use App\Dossiers\Support\UploadTicket;
+use App\Dossiers\Support\Uploads\DocumentPresigner;
+use App\Dossiers\Support\Uploads\UploadTicket;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -54,7 +54,7 @@ final readonly class IssueUploadTicketAction
         throw_unless(
             $this->presigner->supports($disk),
             ValidationException::withMessages([
-                $errorKey => __('Direct uploads are not available on this environment.'),
+                $errorKey => __('Direct uploads aren\'t available right now. Please try again later.'),
             ]),
         );
 

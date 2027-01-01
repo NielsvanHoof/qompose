@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { Dossier } from '@/features/dossiers/types';
 import type { AccessGrant } from '@/features/portal/types';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
@@ -72,9 +72,7 @@ describe('WaitingChaseHeader', () => {
     it('states when the active portal link expires', () => {
         renderHeader({ access_grants: [grant()] });
 
-        expect(
-            screen.getByText('Portal link expires :date'),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/Portal link expires/)).toBeInTheDocument();
     });
 
     it('warns when every link has lapsed', () => {
@@ -100,8 +98,8 @@ describe('WaitingChaseHeader', () => {
             last_client_message_sent_at: '2026-08-20T09:00:00+00:00',
         });
 
-        expect(screen.getByText(/:count items open/)).toBeInTheDocument();
-        expect(screen.getByText(/last asked :date/)).toBeInTheDocument();
+        expect(screen.getByText(/\d+ items open/)).toBeInTheDocument();
+        expect(screen.getByText(/last asked /)).toBeInTheDocument();
     });
 
     it('says so when the client has never been asked', () => {
@@ -133,13 +131,13 @@ describe('WaitingChaseHeader', () => {
         expect(onSelectAccess).toHaveBeenCalledOnce();
     });
 
-    it('offers an invite instead when no link was ever created', () => {
-        useDossierCapabilities.mockReturnValue({ canSendReminder: false });
+    it('offers nothing to chase with while the dossier is unsent', () => {
+        renderHeader({ status: 'draft' });
 
-        renderHeader({ access_grants: [] });
-
+        expect(screen.queryByTestId('reminder-dialog')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: /Invite client/ }),
-        ).toBeInTheDocument();
+            screen.queryByText('No portal link has been sent yet.'),
+        ).not.toBeInTheDocument();
     });
 });

@@ -25,7 +25,7 @@ test('staff can create a client, dossier, and document request', function (): vo
         ->get(workspaceRoute('workspaces.clients.index', $tenant))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('clients/index')
+            ->component('workspaces/clients/index')
             ->has('clients.data', 0)
             ->where('clients.total', 0)
             ->has('indexQuery'));
@@ -42,7 +42,7 @@ test('staff can create a client, dossier, and document request', function (): vo
     $this->get(workspaceRoute('workspaces.dossiers.create', $tenant))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('dossiers/create')
+            ->component('workspaces/dossiers/create')
             ->has('clients', 1)
             ->where('clients.0.id', $client->id)
             ->where('clients.0.name', 'Jane Client')
@@ -68,9 +68,11 @@ test('staff can create a client, dossier, and document request', function (): vo
     $this->get(workspaceRoute('workspaces.dossiers.show', $tenant, ['dossier' => $dossier]))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('dossiers/show')
-            ->has('dossier.document_requests', 1)
-            ->where('dossier.status', 'draft'));
+            ->component('workspaces/dossiers/show')
+            ->has('dossier.document_requests', 0)
+            ->where('dossier.status', 'draft')
+            ->loadDeferredProps(fn (Assert $reload): Assert => $reload
+                ->has('document_requests', 1)));
 
     expect(DocumentRequest::query()->where('dossier_id', $dossier->id)->first())
         ->not->toBeNull()
@@ -264,6 +266,24 @@ test('staff cannot attach a dossier to a client in another tenant', function ():
             'title' => 'Invalid dossier',
         ])
         ->assertSessionHasErrors('client_id');
+});
+
+test('a new client opens once the firm already has dossiers', function (): void {
+    ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
+    Dossier::factory()->create([
+        'tenant_id' => $tenant->id,
+        'client_id' => Client::factory()->create(['tenant_id' => $tenant->id])->id,
+    ]);
+
+    $response = $this->actingAs($owner)->post(workspaceRoute('workspaces.clients.store', $tenant), [
+        'name' => 'Second Client',
+        'email' => 'second@example.com',
+    ]);
+
+    actingInWorkspace($tenant);
+    $response->assertRedirect(workspaceRoute('workspaces.clients.show', $tenant, [
+        'client' => Client::query()->where('email', 'second@example.com')->sole(),
+    ]));
 });
 
 test('read only staff cannot create clients or dossiers', function (): void {

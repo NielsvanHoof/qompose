@@ -61,6 +61,7 @@ test('document request routes 404 when the request belongs to another dossier', 
         'documentRequest' => $foreignRequest,
     ]), [
         'decision' => 'accepted',
+        'submission_version' => $foreignRequest->submissionVersion(),
     ])->assertNotFound();
 
     expect($foreignRequest->fresh()->title)->toBe('Foreign request');

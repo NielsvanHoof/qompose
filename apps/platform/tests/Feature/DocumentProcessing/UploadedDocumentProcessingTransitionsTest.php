@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Clients\Models\Client;
 use App\DocumentProcessing\Enums\DocumentProcessingStatus;
-use App\DocumentProcessing\Transitions\UploadedDocumentProcessingTransitions;
+use App\DocumentProcessing\Transitions\Ocr\UploadedDocumentProcessingTransitions;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
 use App\Dossiers\Models\UploadedDocument;
@@ -72,7 +72,9 @@ describe('claim', function (): void {
         $document = createDocumentForProcessingTransitions();
         $stalePath = $document->path;
 
-        $document->forceFill(['path' => 'uploads/replacement.pdf'])->save();
+        UploadedDocument::query()
+            ->whereKey($document->getKey())
+            ->update(['path' => 'uploads/replacement.pdf']);
 
         expect($this->transitions->claim($document, $stalePath))->toBeNull()
             ->and($document->fresh()->processing_status)->toBe(DocumentProcessingStatus::Pending);
@@ -120,5 +122,22 @@ describe('fail', function (): void {
         expect($this->transitions->failForPath($document, $document->path, 'exhausted'))->toBeTrue()
             ->and($document->fresh()->processing_status)->toBe(DocumentProcessingStatus::Failed)
             ->and($this->transitions->failForPath($document->fresh(), 'other-path.pdf', 'stale'))->toBeFalse();
+    });
+});
+
+describe('resetForRetry', function (): void {
+    test('returns a processing document to pending so the next claim is a new Textract job', function (): void {
+        $document = createDocumentForProcessingTransitions([
+            'processing_status' => DocumentProcessingStatus::Processing,
+            'textract_job_id' => 'job-1',
+            'processing_started_at' => now(),
+        ]);
+
+        $this->transitions->resetForRetry($document, $document->path);
+
+        expect($document->fresh())
+            ->processing_status->toBe(DocumentProcessingStatus::Pending)
+            ->textract_job_id->toBeNull()
+            ->processing_started_at->toBeNull();
     });
 });

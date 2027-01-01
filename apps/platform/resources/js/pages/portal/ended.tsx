@@ -6,14 +6,6 @@ import PortalShell from '@/layouts/portal/portal-shell';
 
 type PortalSessionEndReason = App.ClientPortal.Enums.PortalSessionEndReason;
 
-/**
- * Explains a portal session that stopped working.
- *
- * Clients used to land on the app-wide error page here, which — because they
- * are not signed in and never will be — offered them a "Go to login" button.
- * This page answers the only two questions they actually have: is my work gone,
- * and what do I do now.
- */
 export default function PortalEnded({
     reason,
     firm_name,
@@ -56,9 +48,9 @@ export default function PortalEnded({
                     </AlertDescription>
                 </Alert>
 
-                <div className="rounded-xl border border-border/70 bg-card px-4 py-3.5 text-base text-pretty shadow-xs">
+                <div className="border-border/70 bg-card rounded-xl border px-4 py-3.5 text-base text-pretty shadow-xs">
                     <p className="font-medium">{t('What to do next')}</p>
-                    <p className="mt-1 text-muted-foreground">
+                    <p className="text-muted-foreground mt-1">
                         {isTimedOut
                             ? t(
                                   'Open the link from your email again to carry on where you left off.',

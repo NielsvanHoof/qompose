@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
@@ -69,7 +69,7 @@ describe('RestoreClientButton', () => {
         // one keeps a well-meaning "let's unify the wording" change honest.
         expect(
             await screen.findByText(
-                'The client and their dossiers will appear in lists again.',
+                'This client and their dossiers will be visible again.',
             ),
         ).toBeInTheDocument();
     });
@@ -89,7 +89,9 @@ describe('RestoreClientButton', () => {
         );
 
         expect(
-            await screen.findByRole('alertdialog', { name: 'Restore :name?' }),
+            await screen.findByRole('alertdialog', {
+                name: 'Restore Bakkerij de Vries?',
+            }),
         ).toBeInTheDocument();
     });
 });

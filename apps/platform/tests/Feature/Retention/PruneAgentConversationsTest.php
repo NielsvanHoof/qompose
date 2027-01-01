@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Platform\Console\Commands\Retention\PruneAgentConversationsCommand;
-use App\Questionnaires\Ai\ChecklistDraftAgent;
+use App\Questionnaires\Ai\ChecklistDraft\ChecklistDraftAgent;
 use App\Tenancy\Models\Tenant;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -64,11 +64,10 @@ function seedAgentConversation(Tenant $tenant, int $daysAgo, bool $withMessage =
             'role' => 'user',
             'content' => 'Seeded message',
             'attachments' => '[]',
-            'tool_calls' => '[]',
-            'tool_results' => '[]',
+            'steps' => '[]',
             'usage' => '[]',
             'meta' => '[]',
-            'approval_state' => null,
+            'status' => 'completed',
             'created_at' => $at,
             'updated_at' => $at,
         ]);

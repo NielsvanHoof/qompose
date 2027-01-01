@@ -27,7 +27,9 @@ return [
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
+        'token' => env('AWS_SESSION_TOKEN'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        'endpoint' => env('AWS_ENDPOINT'),
     ],
 
     /*
@@ -51,6 +53,29 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
+    ],
+
+    /*
+     * Google OAuth for per-user sign-in (built-in Socialite driver).
+     * Optional: leave GOOGLE_CLIENT_ID empty to hide "Log in with Google".
+     */
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
+    ],
+
+    /*
+     * Microsoft Entra (Azure AD) OAuth for per-user sign-in and Graph tokens.
+     * Optional: leave MICROSOFT_CLIENT_ID empty to hide "Log in with Microsoft".
+     * tenant=organizations rejects personal Microsoft accounts.
+     * Foundation kept for Graph/calendar later; Google is the free default SSO.
+     */
+    'microsoft' => [
+        'client_id' => env('MICROSOFT_CLIENT_ID'),
+        'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
+        'redirect' => env('MICROSOFT_REDIRECT_URI', '/auth/microsoft/callback'),
+        'tenant' => env('MICROSOFT_TENANT_ID', 'organizations'),
     ],
 
 ];

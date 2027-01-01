@@ -1,9 +1,11 @@
 import { Form, useHttp } from '@inertiajs/react';
+import type { FormComponentOptions } from '@inertiajs/core';
 import { Send, Sparkles } from 'lucide-react';
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import DossierReminderController from '@/actions/App/Dossiers/Http/Controllers/DossierReminderController';
-import DossierReminderDraftController from '@/actions/App/Dossiers/Http/Controllers/DossierReminderDraftController';
+import DossierReminderController from '@/actions/App/Dossiers/Http/Controllers/Reminders/DossierReminderController';
+import DossierReminderDraftController from '@/actions/App/Dossiers/Http/Controllers/Reminders/DossierReminderDraftController';
 import InputError, {
     fieldErrorAriaProps,
 } from '@/components/primitives/input-error';
@@ -20,6 +22,7 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
+import { useAiFeatureEnabled } from '@/hooks/use-firm-settings';
 import { useTranslation } from '@/hooks/use-translation';
 
 /**
@@ -30,11 +33,22 @@ import { useTranslation } from '@/hooks/use-translation';
  */
 export default function DossierReminderComposeDialog({
     dossierId,
+    clientName,
+    trigger,
+    options,
+    onSent,
 }: {
     dossierId: number;
+    /** Names the recipient where the page itself does not. */
+    clientName?: string;
+    /** Replaces the default "Send reminder" button. */
+    trigger?: ReactNode;
+    options?: FormComponentOptions;
+    onSent?: () => void;
 }) {
     const currentWorkspace = useCurrentWorkspace();
     const { t } = useTranslation();
+    const reminderDraftEnabled = useAiFeatureEnabled('reminder_draft');
     const [open, setOpen] = useState(false);
     const [message, setMessage] = useState('');
     const messageFieldId = useId();
@@ -61,13 +75,19 @@ export default function DossierReminderComposeDialog({
 
     return (
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-            <Button type="button">
-                <Send aria-hidden="true" />
-                {t('Send reminder')}
-            </Button>
+            {trigger ?? (
+                <Button type="button">
+                    <Send aria-hidden="true" />
+                    {t('Send reminder')}
+                </Button>
+            )}
             <Dialog className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t('Compose reminder')}</DialogTitle>
+                    <DialogTitle>
+                        {clientName
+                            ? t('Remind :client', { client: clientName })
+                            : t('Compose reminder')}
+                    </DialogTitle>
                     <DialogDescription>
                         {t(
                             'Generate a friendly draft, then edit it before sending.',
@@ -80,7 +100,12 @@ export default function DossierReminderComposeDialog({
                         tenant: currentWorkspace,
                         dossier: dossierId,
                     })}
-                    onSuccess={() => setOpen(false)}
+                    className="flex flex-col gap-4"
+                    options={options}
+                    onSuccess={() => {
+                        setOpen(false);
+                        onSent?.();
+                    }}
                 >
                     {({ errors, processing }) => (
                         <>
@@ -111,24 +136,32 @@ export default function DossierReminderComposeDialog({
                                 />
                             </Field>
 
-                            <DialogFooter className="gap-2 sm:justify-between">
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    isDisabled={drafting}
-                                    onClick={generateDraft}
-                                >
-                                    {drafting ? (
-                                        <Spinner />
-                                    ) : (
-                                        <Sparkles aria-hidden="true" />
-                                    )}
-                                    {drafting
-                                        ? t('Generating…')
-                                        : message
-                                          ? t('Regenerate draft')
-                                          : t('Generate draft')}
-                                </Button>
+                            <DialogFooter
+                                className={
+                                    reminderDraftEnabled
+                                        ? 'gap-2 sm:justify-between'
+                                        : 'gap-2 sm:justify-end'
+                                }
+                            >
+                                {reminderDraftEnabled ? (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        isDisabled={drafting}
+                                        onClick={generateDraft}
+                                    >
+                                        {drafting ? (
+                                            <Spinner />
+                                        ) : (
+                                            <Sparkles aria-hidden="true" />
+                                        )}
+                                        {drafting
+                                            ? t('Generating…')
+                                            : message
+                                              ? t('Regenerate draft')
+                                              : t('Generate draft')}
+                                    </Button>
+                                ) : null}
                                 <Button type="submit" isDisabled={processing}>
                                     {processing ? (
                                         <Spinner />

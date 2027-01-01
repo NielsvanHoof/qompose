@@ -60,12 +60,7 @@ final class TenantMembership extends Model
      */
     #[Override]
     protected $fillable = [
-        'tenant_id',
-        'user_id',
         'job_title',
-        'status',
-        'invited_at',
-        'joined_at',
         'last_accessed_at',
     ];
 
@@ -99,6 +94,33 @@ final class TenantMembership extends Model
     public function isActive(): bool
     {
         return $this->status === TenantMembershipStatus::Active;
+    }
+
+    /**
+     * Bind only memberships for the current workspace.
+     *
+     * This model is not TenantOwnedModel (memberships participate in tenant
+     * bootstrap), so TenantScope does not apply. Without this, a numeric id
+     * from another firm would resolve and rely on a controller abort.
+     *
+     * Query via self::query(), not $this->newQuery(). ide-helper marks
+     * newQuery() as @method static, and phpstan-strict-rules then flags an
+     * instance call as staticMethod.dynamicCall.
+     */
+    #[Override]
+    public function resolveRouteBinding($value, $field = null): ?Model
+    {
+        $field ??= $this->getRouteKeyName();
+        $tenant = Tenant::current();
+
+        if (! $tenant instanceof Tenant) {
+            return null;
+        }
+
+        return self::query()
+            ->where($this->qualifyColumn($field), $value)
+            ->where($this->qualifyColumn('tenant_id'), $tenant->getKey())
+            ->first();
     }
 
     /**

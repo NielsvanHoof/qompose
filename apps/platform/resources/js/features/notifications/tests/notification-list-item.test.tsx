@@ -8,7 +8,7 @@ import {
     expect,
     it,
     vi,
-} from 'vitest';
+} from 'vite-plus/test';
 import type { WorkspaceNotification } from '@/features/notifications/types';
 import type { Firm } from '@/features/workspaces/types';
 import { mockUseFormatters, mockUseTranslation } from '@/test/mocks';
@@ -189,13 +189,20 @@ describe('NotificationListItem', () => {
 
     // Pinned to +02:00 because the runner is UTC, where an offset-less timestamp
     // parses identically to an offset-bearing one — the original bug was
-    // invisible at TZ=UTC, so asserting there proves nothing.
+    // invisible at TZ=UTC, so asserting there proves nothing. The date is pinned
+    // to summer because Amsterdam is only +01:00 in winter. Only Date is faked:
+    // findBy* still needs real timers.
     describe('viewed from a +02:00 timezone', () => {
         beforeAll(() => {
             vi.stubEnv('TZ', 'Europe/Amsterdam');
+            vi.useFakeTimers({
+                toFake: ['Date'],
+                now: new Date('2026-07-01T12:00:00Z'),
+            });
         });
 
         afterAll(() => {
+            vi.useRealTimers();
             vi.unstubAllEnvs();
         });
 

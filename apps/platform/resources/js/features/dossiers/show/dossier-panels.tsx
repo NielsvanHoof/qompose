@@ -4,18 +4,22 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { DocumentRequest } from '@/features/document-requests/types';
 import { useDossierCapabilities } from '@/features/dossiers/permissions/dossier-permissions-context';
 import AudioRecordingsCard from '@/features/dossiers/show/audio-recordings-card';
 import DossierExportCard from '@/features/dossiers/show/dossier-export-card';
 import {
     type DossierPanel,
     validAccessGrants,
-    waitingDocumentRequests,
 } from '@/features/dossiers/show/dossier-panel';
 import WaitingItemsSummary from '@/features/dossiers/show/waiting-items-summary';
 import type { Dossier, DossierExport } from '@/features/dossiers/types';
 import ClientAccessCard from '@/features/portal/client-access-card';
 import PortalLinkBanner from '@/features/portal/portal-link-banner';
+import SendToClientDialog, {
+    type Delivery,
+} from '@/features/portal/send-to-client-dialog';
+import { dossierNextStep } from '@/features/dossiers/stage/dossier-next-step';
 import { useTranslation } from '@/hooks/use-translation';
 
 /**
@@ -33,12 +37,13 @@ export default function DossierPanels({
     dossier,
     panel,
     onSelectPanel,
-    accessGrantToken,
+    onDelivered,
     accessGrantPortalUrl,
     hasFormItems,
 }: {
     dossier: Dossier;
     panel: DossierPanel;
+    onDelivered: (delivery: Delivery) => void;
     onSelectPanel: (panel: DossierPanel) => void;
     accessGrantToken: string | null;
     accessGrantPortalUrl: string | null;
@@ -70,7 +75,7 @@ export default function DossierPanels({
                 }
                 className="gap-0"
             >
-                <CardHeader className="sticky top-0 z-10 touch-manipulation border-b bg-card py-3 lg:static">
+                <CardHeader className="bg-card sticky top-0 z-10 touch-manipulation border-b py-3 lg:static">
                     <ScrollArea className="w-full">
                         <TabsList aria-label={t('Dossier panels')}>
                             <TabsTrigger
@@ -80,9 +85,8 @@ export default function DossierPanels({
                                 {t('Waiting')}
                                 <PanelCount
                                     value={
-                                        waitingDocumentRequests(
-                                            dossier.document_requests,
-                                        ).length
+                                        dossier.review_summary.pending +
+                                        dossier.review_summary.rejected
                                     }
                                 />
                             </TabsTrigger>
@@ -132,10 +136,15 @@ export default function DossierPanels({
                         id="waiting"
                         className="scroll-mt-20 outline-none"
                     >
-                        <WaitingItemsSummary
-                            dossier={dossier}
-                            onSelectAccess={() => onSelectPanel('access')}
-                        />
+                        <Deferred
+                            data="document_requests"
+                            fallback={<WaitingItemsSkeleton />}
+                        >
+                            <DeferredWaitingItemsSummary
+                                dossier={dossier}
+                                onSelectAccess={() => onSelectPanel('access')}
+                            />
+                        </Deferred>
                     </TabsContent>
 
                     <TabsContent
@@ -144,19 +153,18 @@ export default function DossierPanels({
                     >
                         <PanelBody
                             lead={t(
-                                'Email a magic link so :name can upload documents without an account.',
+                                'The links :name can use to open this dossier, without an account.',
                                 { name: dossier.client.name },
                             )}
                         >
                             {accessGrantPortalUrl ? (
                                 <PortalLinkBanner
                                     portalUrl={accessGrantPortalUrl}
-                                    token={accessGrantToken}
                                 />
                             ) : null}
 
                             {!hasFormItems ? (
-                                <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+                                <p className="bg-muted/30 text-muted-foreground rounded-md border px-3 py-2 text-sm">
                                     {t(
                                         'Add at least one form field before inviting the client.',
                                     )}
@@ -164,11 +172,23 @@ export default function DossierPanels({
                             ) : null}
 
                             <ClientAccessCard
-                                dossierId={dossier.id}
-                                clientEmail={dossier.client.email}
                                 accessGrants={dossier.access_grants}
-                                canCreate={canCreateInvite}
                             />
+
+                            {/* When sending is the next step, the card above has the button. */}
+                            {canCreateInvite &&
+                            dossierNextStep(dossier) !== 'send' ? (
+                                <SendToClientDialog
+                                    dossierId={dossier.id}
+                                    client={dossier.client}
+                                    reminderIntervalDays={
+                                        dossier.reminder_interval_days
+                                    }
+                                    canShareSilently={false}
+                                    isResend={dossier.status !== 'draft'}
+                                    onDelivered={onDelivered}
+                                />
+                            ) : null}
                         </PanelBody>
                     </TabsContent>
 
@@ -238,7 +258,7 @@ function PanelBody({
 }): ReactNode {
     return (
         <div className="space-y-4 text-sm">
-            <p className="max-w-prose text-sm text-muted-foreground">{lead}</p>
+            <p className="text-muted-foreground max-w-prose text-sm">{lead}</p>
             {children}
         </div>
     );
@@ -264,5 +284,37 @@ function DeferredExportCard({ dossier }: { dossier: Dossier }) {
                 exports,
             }}
         />
+    );
+}
+
+function DeferredWaitingItemsSummary({
+    dossier,
+    onSelectAccess,
+}: {
+    dossier: Dossier;
+    onSelectAccess: () => void;
+}) {
+    const documentRequests = usePage().props
+        .document_requests as DocumentRequest[];
+
+    return (
+        <WaitingItemsSummary
+            dossier={{
+                ...dossier,
+                document_requests: documentRequests,
+            }}
+            onSelectAccess={onSelectAccess}
+        />
+    );
+}
+
+/** Pulsing placeholder while the deferred `document_requests` prop resolves. */
+function WaitingItemsSkeleton() {
+    return (
+        <div aria-busy="true" className="space-y-3">
+            <Skeleton className="h-9 w-48" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+        </div>
     );
 }

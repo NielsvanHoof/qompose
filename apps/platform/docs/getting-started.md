@@ -51,13 +51,15 @@ vendor/bin/sail artisan tenancy:create-owner
 
 You can pass arguments/options (`name`, `email`, `--firm`, `--password`, `--role`) or answer the prompts.
 
-Optional local-only entrypoint (same baseline today; reserved for future demo data):
+Local-only entrypoint. On top of the same baseline it runs `DemoDataSeeder`, which builds a full demo firm — staff across three roles, 14 clients, dossiers in every status, processed documents with extractions, a transcript, and one deliberately failed pipeline — then prints the sign-in details and a ready-to-open client portal link:
 
 ```bash
 vendor/bin/sail artisan db:seed --class=LocalDatabaseSeeder --force
 ```
 
 Never run `LocalDatabaseSeeder` on Cloud/staging/production — it aborts outside `local`/`testing`.
+
+Two details in `DemoDataSeeder` are deliberate and easy to break: `answered_at` is spread across the eight weeks `FetchDashboardTrendQuery` buckets (data created "now" renders as seven zero columns and a spike), and the faker seed is pinned so every run produces identical data. `tests/Feature/Platform/DemoDataSeederTest.php` guards both.
 
 ### Laravel Cloud (staging / production)
 
@@ -96,19 +98,21 @@ vendor/bin/sail artisan tenancy:sync-roles --prune
 | Floci (local AWS) | http://localhost:4566 |
 | Floci UI | http://localhost:4566/_floci/ui |
 
-Default filesystem is local. For S3 against Sail's Floci emulator, run `composer env:floci` (sets `FILESYSTEM_DISK=s3`, bucket `local`, path-style endpoint). Keep mock OCR/transcription unless you intentionally use real AWS — see [Storage profiles](#storage-profiles) and [infra/README](../infra/README.md).
+Default filesystem is local. For the production-shaped local AWS path, run `composer env:floci`: it enables Floci-backed S3, sends mail through Floci SES into Mailpit, records document S3 access in a local CloudTrail bucket, and points Bedrock Runtime at Floci. Keep mock OCR/transcription unless you intentionally use real AWS — see [Storage profiles](#storage-profiles) and [infra/README](../infra/README.md).
 
 ### Storage profiles
 
 Flip only the AWS/storage-related keys in `.env` without replacing the whole file:
 
 ```bash
-composer env:floci   # Sail Floci S3 + mock OCR/transcription (committed overlay)
-composer env:aws     # real AWS from cached Pulumi profile (or sync if missing)
+composer env:floci   # Sail Floci S3/SES/CloudTrail/Bedrock + mock OCR/transcription
+composer env:aws     # real AWS local stack (Sail) — cached from `pulumi up -s local`
+composer env:aws-staging  # print/sync staging stack outputs (Laravel Cloud vars)
 ```
 
 - **floci** — applies [`env/profiles/floci.env`](../env/profiles/floci.env) (dummy creds, safe to commit). Safe via Sail: `vendor/bin/sail composer env:floci`.
-- **aws** — applies gitignored `env/profiles/aws.env`. Run on the **host** (not Sail): Pulumi CLI + stack credentials are outside the container. First time (or after infra changes): `composer env:aws`, which refreshes the cache via `infra/scripts/sync-ocr-credentials.sh` when needed.
+- **aws** — applies gitignored `env/profiles/aws.env` (local stack). Run on the **host**: `composer env:aws`.
+- **aws-staging** — applies `env/profiles/aws-staging.env` after `pulumi up -s staging`. Use stack outputs for Laravel Cloud env vars; **never** point Cloud at the local Textract SQS queue.
 
 After either command:
 
@@ -119,7 +123,11 @@ vendor/bin/sail artisan config:clear
 
 ### Local AWS via Floci (optional)
 
-[Floci](https://github.com/floci-io/floci) emulates S3 plus stub Textract/Transcribe/SQS/SNS on one endpoint. Prefer `composer env:floci` over hand-editing `AWS_*` so you do not mix a Floci endpoint with a Pulumi bucket name.
+[Floci](https://github.com/floci-io/floci) emulates the local AWS APIs on one endpoint. Prefer `composer env:floci` over hand-editing `AWS_*` so you do not mix a Floci endpoint with a Pulumi bucket name.
+
+The profile uses Laravel's real SES transport. Floci verifies the local `qompose.test` domain during bootstrap, stores messages at `http://localhost:4566/_aws/ses`, and relays them to Mailpit. It also records S3 object access for the `local` documents bucket into `local-audit-logs`; Floci flushes AWS-shaped gzipped CloudTrail files every five seconds.
+
+`AWS_ENDPOINT_URL_BEDROCK_RUNTIME` points Laravel AI's underlying AWS SDK client at Floci without overriding Laravel AI internals. Floci returns stub model output by default, so this exercises Bedrock request signing and response handling rather than model quality. Structured-output agents may reject the fixed stub payload; use Floci's optional OpenAI-compatible proxy backend when schema-valid model output is required.
 
 Fidelity limits — do not treat Floci as a full OCR/STT substitute:
 
@@ -138,8 +146,7 @@ vendor/bin/sail up -d
 vendor/bin/sail composer run dev          # queue + logs + Reverb + Vite
 vendor/bin/sail artisan test --compact    # Pest
 vendor/bin/sail npm run types:check       # Wayfinder generate + tsc
-vendor/bin/sail npm run lint:check        # Biome
-vendor/bin/sail npm run format:check      # Prettier
+vendor/bin/sail npm run check             # Oxfmt + Oxlint
 vendor/bin/sail bin pint --dirty          # PHP formatting
 ```
 

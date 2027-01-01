@@ -1,7 +1,9 @@
 import { Link } from '@inertiajs/react';
+import { FolderOpen } from 'lucide-react';
 import type { DataTableColumn } from '@/components/data/data-table';
 import DataTableBulkToolbar from '@/components/data/data-table-bulk-toolbar';
 import IndexDataCard from '@/components/data/index-data-card';
+import IndexEmptyState from '@/components/data/index-query/index-empty-state';
 import EmptyState from '@/components/primitives/empty-state';
 import { LinkButton } from '@/components/ui/button';
 import BulkArchiveDossiersButton from '@/features/dossiers/list/bulk-archive-dossiers-button';
@@ -35,16 +37,21 @@ export default function DossiersListCard({
             header: t('Title'),
             className: 'whitespace-normal',
             cell: (dossier) => (
-                <Link
-                    href={show({
-                        tenant: currentWorkspace,
-                        dossier: dossier.id,
-                    })}
-                    prefetch
-                    className="font-medium hover:underline"
-                >
-                    {dossier.title}
-                </Link>
+                <div>
+                    <Link
+                        href={show({
+                            tenant: currentWorkspace,
+                            dossier: dossier.id,
+                        })}
+                        prefetch
+                        className="font-medium hover:underline"
+                    >
+                        {dossier.title}
+                    </Link>
+                    <p className="text-muted-foreground text-sm sm:hidden">
+                        {dossier.client_name}
+                    </p>
+                </div>
             ),
         },
         {
@@ -52,10 +59,25 @@ export default function DossiersListCard({
             header: t('Client'),
             className: 'hidden whitespace-normal sm:table-cell',
             cell: (dossier) => (
-                <div className="text-sm text-muted-foreground">
+                <div className="text-muted-foreground text-sm">
                     {dossier.client_name}
                     {dossier.reference ? ` · ${dossier.reference}` : null}
                 </div>
+            ),
+        },
+        {
+            key: 'period',
+            header: t('Period'),
+            // Hidden below lg like the other secondary columns: the period is
+            // usually already in the title, so it earns space only once there
+            // is room for it.
+            className: 'hidden lg:table-cell',
+            cell: (dossier) => (
+                <span className="text-muted-foreground text-sm">
+                    {dossier.period_label ??
+                        dossier.period_year?.toString() ??
+                        t('No period')}
+                </span>
             ),
         },
         {
@@ -63,7 +85,7 @@ export default function DossiersListCard({
             header: t('Due'),
             className: 'hidden md:table-cell',
             cell: (dossier) => (
-                <span className="text-sm text-muted-foreground">
+                <span className="text-muted-foreground text-sm">
                     {dossier.due_date
                         ? formatDate(dossier.due_date)
                         : t('No due date')}
@@ -79,8 +101,8 @@ export default function DossiersListCard({
 
     return (
         <IndexDataCard
-            title={t('All dossiers')}
-            description={
+            ariaLabel={t('Dossiers')}
+            title={
                 total === 1
                     ? t('1 dossier')
                     : t(':count dossiers', { count: total })
@@ -106,17 +128,21 @@ export default function DossiersListCard({
                     : undefined
             }
             emptyState={
-                <EmptyState
-                    title={t('Create a dossier to start collecting documents.')}
-                    action={
-                        <LinkButton
-                            size="sm"
-                            href={create(currentWorkspace).url}
-                        >
-                            {t('New dossier')}
-                        </LinkButton>
-                    }
-                />
+                <IndexEmptyState>
+                    <EmptyState
+                        variant="panel"
+                        icon={FolderOpen}
+                        title={t('No dossiers yet')}
+                        description={t(
+                            'A dossier holds the questions and documents you need from one client.',
+                        )}
+                        action={
+                            <LinkButton href={create(currentWorkspace).url}>
+                                {t('New dossier')}
+                            </LinkButton>
+                        }
+                    />
+                </IndexEmptyState>
             }
         />
     );

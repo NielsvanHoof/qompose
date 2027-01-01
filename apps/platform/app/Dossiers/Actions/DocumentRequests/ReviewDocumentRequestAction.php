@@ -8,11 +8,12 @@ use App\Accounts\Models\User;
 use App\Audit\Actions\LogAuditActivityAction;
 use App\Audit\Enums\AuditEvent;
 use App\Dossiers\Enums\DocumentRequestStatus;
-use App\Dossiers\Events\DocumentRequestRejected;
+use App\Dossiers\Events\DocumentRequests\DocumentRequestRejected;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Support\DossierLocks;
-use App\Dossiers\Transitions\DocumentRequestTransitions;
+use App\Dossiers\Transitions\DocumentRequests\DocumentRequestTransitions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 use function in_array;
@@ -30,6 +31,7 @@ final readonly class ReviewDocumentRequestAction
         User $reviewer,
         DocumentRequestStatus $decision,
         ?string $rejectionReason = null,
+        ?string $reviewedVersion = null,
     ): DocumentRequest {
         throw_unless(in_array($decision, [DocumentRequestStatus::Accepted, DocumentRequestStatus::Rejected], true), InvalidArgumentException::class, 'A review decision must accept or reject the request.');
 
@@ -38,8 +40,18 @@ final readonly class ReviewDocumentRequestAction
             $reviewer,
             $decision,
             $rejectionReason,
+            $reviewedVersion,
         ): DocumentRequest {
-            $lockedDocumentRequest = $this->dossierLocks->documentRequest($documentRequest);
+            // Rejecting mails the client a new link, which locks the dossier too.
+            $lockedDocumentRequest = $decision === DocumentRequestStatus::Rejected
+                ? $this->dossierLocks->documentRequestWithDossier($documentRequest)[1]
+                : $this->dossierLocks->documentRequest($documentRequest);
+
+            if ($reviewedVersion !== null && $reviewedVersion !== $lockedDocumentRequest->submissionVersion()) {
+                throw ValidationException::withMessages([
+                    'submission_version' => __('The client changed this answer while you were looking at it. Check the new answer, then decide.'),
+                ]);
+            }
 
             if ($decision === DocumentRequestStatus::Accepted) {
                 $this->documentRequestTransitions->accept($lockedDocumentRequest, $reviewer);

@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 use App\Accounts\Models\User;
 use App\AudioProcessing\Notifications\AudioTranscriptionCompletedNotification;
-use App\ClientPortal\Notifications\ClientPortalInviteNotification;
-use App\ClientPortal\Notifications\ClientPortalNewDeviceNotification;
-use App\ClientPortal\Notifications\ClientPortalReminderNotification;
-use App\ClientPortal\Notifications\ClientQuestionnaireCompletedNotification;
+use App\ClientPortal\Notifications\Outreach\ClientPortalInviteNotification;
+use App\ClientPortal\Notifications\Outreach\ClientPortalReminderNotification;
+use App\ClientPortal\Notifications\Outreach\ClientQuestionnaireCompletedNotification;
+use App\ClientPortal\Notifications\Session\ClientPortalNewDeviceNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DossierReminderSource;
 use App\Dossiers\Models\Dossier;
@@ -360,7 +361,7 @@ test('portal mail notifications expose telescope tags for their subjects', funct
         dossier: $dossier,
         portalUrl: 'https://example.test/portal',
         expiresAt: Date::now()->addDay(),
-        firmName: 'Acme',
+        mail: new ClientMail('Acme'),
     )->tags())->toBe([
         'notification',
         'mail',
@@ -372,7 +373,7 @@ test('portal mail notifications expose telescope tags for their subjects', funct
         dossier: $dossier,
         portalUrl: 'https://example.test/portal',
         expiresAt: Date::now()->addDay(),
-        firmName: 'Acme',
+        mail: new ClientMail('Acme'),
         source: DossierReminderSource::Manual,
     )->tags())->toContain('client_portal_reminder', 'grant:8', 'dossier:9', 'reminder_source:manual');
 });

@@ -13,6 +13,7 @@ export const TENANT_PERMISSIONS = [
     'dossiers.complete',
     'dossiers.export',
     'dossiers.send_reminder',
+    'dossiers.roll_over',
     'document_requests.view',
     'document_requests.create',
     'document_requests.update',
@@ -51,6 +52,7 @@ export const TENANT_PERMISSIONS = [
     'roles.view',
     'roles.manage',
     'tenant.settings.manage',
+    'tenant.admin.access',
     'data_subject.view',
     'data_subject.manage',
 ] as const;

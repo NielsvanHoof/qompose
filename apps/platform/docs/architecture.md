@@ -15,6 +15,7 @@ Convention guides: [Backend](backend.md) · [Frontend](frontend.md) · [Testing]
 | **Clients** | Firm CRM clients |
 | **DocumentProcessing** | OCR drivers, config, and related jobs/commands |
 | **Dossiers** | Cases, document requests, uploads, exports, reminders |
+| **Integrations** | Per-user OAuth connections (Microsoft first), Socialite drivers, encrypted tokens |
 | **Pipelines** | Run tracking for long-running processes (OCR, transcription, export): model, retry, monitoring |
 | **Platform** | Support sessions, Inertia shared props, retention, readiness |
 | **Questionnaires** | Reusable questionnaire templates |
@@ -28,26 +29,29 @@ Convention guides: [Backend](backend.md) · [Frontend](frontend.md) · [Testing]
 
 ### Typical domain layout
 
-A full feature domain (e.g. Dossiers) looks like:
+Mixed domains are **layer-then-concern**: use-case code sits under `app/{Domain}/{Actions,Data,Queries,Http,…}/{Concern}/`. Mixed today: Dossiers, Accounts, ClientPortal, Tenancy, Platform, Reporting, Questionnaires, Integrations, DocumentProcessing. Models, Policies, and Enums stay at the domain root. Cross-feature plumbing stays in `Support/`; feature Support goes in `Support/{Concern}/`.
+
+Thin domains stay flat (Clients, Pipelines, Audit, AudioProcessing, WorkspaceNotifications, Shared):
 
 ```
 app/{Domain}/
-├── Actions/           # writes — one class per use case (*Action::handle)
-├── Console/Commands/  # optional — register path in bootstrap/app.php
-├── Data/              # readonly DTOs for Inertia props
-├── Enums/             # status enums + *Permission implementing TenantPermission
+├── Actions/           # writes — mixed domains: Actions/{Concern}/
+├── Data/
+├── Queries/
 ├── Http/
-│   ├── Controllers/
-│   └── Requests/
+│   ├── Controllers/   # mixed domains: Controllers/{Concern}/
+│   └── Requests/      # mixed domains: Requests/{Concern}/
+├── Console/Commands/  # optional — register path in bootstrap/app.php
+├── Enums/             # status enums + *Permission implementing TenantPermission
 ├── Jobs/              # optional
 ├── Models/
 ├── Policies/          # AuthorizesTenantPermission
-├── Queries/           # reads — Fetch*Query, existence helpers
 ├── Transitions/       # optional state machines
+├── Support/           # optional — cross-feature plumbing; Support/{Concern}/ otherwise
 └── {Domain}ServiceProvider.php  # policies + container bindings
 ```
 
-Thin domains (e.g. Reporting, WorkspaceNotifications) may only have `Http/`, `Queries/`, `Data/`, and sometimes `Actions/` — no models or policies when they reuse another domain’s models.
+Thin domains (e.g. WorkspaceNotifications) may only have `Http/`, `Queries/`, `Data/`, and sometimes `Actions/` — no models or policies when they reuse another domain’s models.
 
 ## Composition root
 
@@ -67,7 +71,7 @@ Domains are PHP namespaces with their own service providers for bindings and pol
 Providers registered in [`bootstrap/providers.php`](../bootstrap/providers.php):
 
 - App-level: `AppServiceProvider`, `FortifyServiceProvider`, `HealthServiceProvider`
-- Domain: `Platform`, `Tenancy`, `Pipelines`, `DocumentProcessing`, `AudioProcessing`, `Dossiers`, `Audit`, `Clients`, `ClientPortal`, `Questionnaires`, `Reporting`
+- Domain: `Platform`, `Integrations`, `Tenancy`, `Pipelines`, `DocumentProcessing`, `AudioProcessing`, `Dossiers`, `Audit`, `Clients`, `ClientPortal`, `Questionnaires`, `Reporting`
 
 `AppServiceProvider` stays thin — defaults, factory discovery, morph map, and local tooling. Domain wiring (AWS/OCR, gates, policies) belongs in the matching domain provider.
 
@@ -148,13 +152,17 @@ siblings, never above. Enforced in [`tests/Pest.php`](../tests/Pest.php).
 
 ```
 L0  Shared
-L1  Accounts
+L1  Accounts, Integrations
 L2  Tenancy
 L3  Questionnaires
 L4  Clients, Dossiers, DocumentProcessing, AudioProcessing, Pipelines
 L5  ClientPortal
 L6  Reporting, Platform, WorkspaceNotifications
 ```
+
+**Integrations** is an L1 sibling of Accounts: OAuth connections and Socialite
+drivers. Login needs the token vault; calendar *product* UI stays higher and
+calls Integrations rather than living inside it.
 
 **Audit is cross-cutting**, not a layer: any domain may log activity, and Audit
 itself may only reach Accounts and Tenancy.
@@ -210,7 +218,7 @@ For directory layout, import rules, Wayfinder, forms, types, permissions UI, i18
 **Payload types are generated.** Domain payload shapes come from the PHP `*Data`
 objects (`php artisan typescript:transform`, part of `npm run types:check`), so
 `features/<domain>/types.ts` is mostly aliases like
-`export type Dossier = App.Dossiers.Data.DossierShowData`. Add a field in the PHP
+`export type Dossier = App.Dossiers.Data.Lifecycle.DossierShowData`. Add a field in the PHP
 DTO, not in TypeScript; CI fails if the committed generated output is stale.
 
 Rough backend → frontend map:
@@ -228,7 +236,7 @@ Rough backend → frontend map:
 | AudioProcessing | audio recordings, transcript UI |
 | Accounts | settings, auth, security |
 
-Import boundaries and nesting rules are enforced by Biome — see [`biome.json`](../biome.json) and [Frontend](frontend.md).
+Import boundaries and nesting rules are enforced by Oxlint — see [`vite.lint.ts`](../vite.lint.ts) and [Frontend](frontend.md).
 
 Questionnaire item types are defined once in PHP (`QuestionnaireItemType`), codegen'd to `features/document-requests/item-types/generated.ts`, and wired in staff (`questionnaire-item-type-registry.tsx`) and portal (`item-types/portal-registry.ts`) registries.
 

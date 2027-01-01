@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Platform\Services\Production;
 
+use App\Accounts\Enums\Locale;
 use App\Accounts\Enums\TwoFactorEnforcement;
-use App\DocumentProcessing\Jobs\ProcessUploadedDocumentJob;
-use App\Dossiers\Jobs\GenerateDossierExportJob;
-use App\Platform\Jobs\GenerateDataSubjectExportJob;
+use App\Platform\Support\Observability\WorkerJobs;
+use App\Shared\Support\Localization\TranslationDomains;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Uri;
 use LogicException;
 
@@ -19,7 +20,6 @@ use function is_int;
 use function is_numeric;
 use function is_readable;
 use function is_string;
-use function max;
 use function mb_trim;
 use function sprintf;
 use function str_contains;
@@ -98,62 +98,128 @@ final readonly class ProductionConfigurationValidator
 
     public function validate(): void
     {
-        if (! $this->runsUnderShippedEnvironment() || $this->isPackageDiscovery()) {
+        if (
+            ! $this->runsUnderShippedEnvironment() ||
+            $this->isPackageDiscovery()
+        ) {
             return;
         }
 
-        $invalidKeys = array_values(array_filter([
-            $this->config->get('app.debug') === false ? null : 'app.debug',
-            $this->isHttpsUrl() ? null : 'app.url',
-            $this->hasRetryAfterAboveJobTimeouts() ? null : 'queue.connections.redis.retry_after',
-            $this->hasVerifiedDatabaseTls() ? null : 'database.connections.pgsql.sslmode',
-            $this->hasDatabaseRootCertificate() ? null : 'database.connections.pgsql.sslrootcert',
-            $this->matches('database.redis.default.scheme', 'tls'),
-            $this->matches('database.redis.cache.scheme', 'tls'),
-            $this->matches('database.redis.session.scheme', 'tls'),
-            $this->matches('session.driver', 'redis'),
-            $this->hasDedicatedSessionRedisConnection() ? null : 'session.connection',
-            $this->hasSessionRedisIsolatedFromDefault() ? null : 'database.redis.session.database',
-            $this->config->get('session.encrypt') === true ? null : 'session.encrypt',
-            $this->config->get('session.secure') === true ? null : 'session.secure',
-            $this->hasSecureSessionDomain() ? null : 'session.domain',
-            $this->matches('filesystems.default', 's3'),
-            $this->config->get('filesystems.disks.s3.throw') === true ? null : 'filesystems.disks.s3.throw',
-            $this->config->get('filesystems.disks.s3.report') === true ? null : 'filesystems.disks.s3.report',
-            $this->matches('broadcasting.default', 'reverb'),
-            $this->matches('ocr.driver', 'textract'),
-            // Both provider drivers, not just OCR: a mock transcriber silently
-            // produces fabricated transcripts instead of failing.
-            $this->matches('transcription.driver', 'transcribe'),
-            $this->hasProductionSearchDriver() ? null : 'scout.driver',
-            $this->unapprovedAiProviderKey(),
-            $this->disallowedAiModelKey(),
-            $this->hasHorizonAllowList() ? null : 'horizon.allowed_emails',
-            $this->hasErrorReporting() ? null : 'sentry.dsn',
-            $this->hasBrowserErrorReporting() ? null : 'services.sentry.browser_dsn',
-            $this->unshippedLogChannelKey(),
-            $this->hasSafeSessionSameSite() ? null : 'session.same_site',
-            $this->hasPortalIdleWindowInsideSessionLifetime() ? null : 'portal.session_idle_minutes',
-            $this->enforcesTwoFactor() ? null : 'security.two_factor.enforcement',
-            $this->config->get('security.malware_scanning.enabled') === true
-                ? null
-                : 'security.malware_scanning.enabled',
-            $this->hasDeliveringMailer() ? null : 'mail.default',
-            $this->hasValidMailFromAddress() ? null : 'mail.from.address',
-            $this->hasTrustedProxies() ? null : 'production.trusted_proxies',
-            $this->hasAllowedHosts() ? null : 'production.allowed_hosts',
-            $this->hasProductionReverbKey() ? null : 'reverb.apps.apps.0.key',
-            $this->hasProductionReverbSecret() ? null : 'reverb.apps.apps.0.secret',
-            $this->hasHttpsReverbScheme() ? null : 'reverb.apps.apps.0.options.scheme',
-            $this->hasReverbTlsEnabled() ? null : 'reverb.apps.apps.0.options.useTLS',
-            $this->hasRestrictedReverbOrigins() ? null : 'reverb.apps.apps.0.allowed_origins',
-        ], static fn (?string $key): bool => $key !== null));
+        $invalidKeys = array_values(
+            array_filter(
+                [
+                    $this->config->get('app.debug') === false
+                        ? null
+                        : 'app.debug',
+                    $this->isHttpsUrl() ? null : 'app.url',
+                    $this->hasRetryAfterAboveJobTimeouts()
+                        ? null
+                        : 'queue.connections.redis.retry_after',
+                    $this->hasVerifiedDatabaseTls()
+                        ? null
+                        : 'database.connections.pgsql.sslmode',
+                    $this->hasDatabaseRootCertificate()
+                        ? null
+                        : 'database.connections.pgsql.sslrootcert',
+                    $this->matches('database.redis.default.scheme', 'tls'),
+                    $this->matches('database.redis.cache.scheme', 'tls'),
+                    $this->matches('database.redis.session.scheme', 'tls'),
+                    $this->matches('session.driver', 'redis'),
+                    $this->hasDedicatedSessionRedisConnection()
+                        ? null
+                        : 'session.connection',
+                    $this->hasSessionRedisIsolatedFromDefault()
+                        ? null
+                        : 'database.redis.session.database',
+                    $this->config->get('session.encrypt') === true
+                        ? null
+                        : 'session.encrypt',
+                    $this->config->get('session.secure') === true
+                        ? null
+                        : 'session.secure',
+                    $this->hasSecureSessionDomain() ? null : 'session.domain',
+                    $this->matches('filesystems.default', 's3'),
+                    $this->config->get('filesystems.disks.s3.throw') === true
+                        ? null
+                        : 'filesystems.disks.s3.throw',
+                    $this->config->get('filesystems.disks.s3.report') === true
+                        ? null
+                        : 'filesystems.disks.s3.report',
+                    $this->matches('broadcasting.default', 'reverb'),
+                    $this->matches('ocr.driver', 'textract'),
+                    // Both provider drivers, not just OCR: a mock transcriber silently
+                    // produces fabricated transcripts instead of failing.
+                    $this->matches('transcription.driver', 'transcribe'),
+                    $this->hasProductionSearchDriver() ? null : 'scout.driver',
+                    $this->unapprovedAiProviderKey(),
+                    $this->disallowedAiModelKey(),
+                    $this->matches('ai.default_for_embeddings', 'bedrock'),
+                    $this->hasHorizonAllowList()
+                        ? null
+                        : 'horizon.allowed_emails',
+                    $this->hasErrorReporting() ? null : 'sentry.dsn',
+                    $this->hasBrowserErrorReporting()
+                        ? null
+                        : 'services.sentry.browser_dsn',
+                    $this->unshippedLogChannelKey(),
+                    $this->hasSafeSessionSameSite()
+                        ? null
+                        : 'session.same_site',
+                    $this->hasPortalIdleWindowInsideSessionLifetime()
+                        ? null
+                        : 'portal.session_idle_minutes',
+                    $this->enforcesTwoFactor()
+                        ? null
+                        : 'security.two_factor.enforcement',
+                    $this->config->get('security.malware_scanning.enabled') ===
+                    true
+                        ? null
+                        : 'security.malware_scanning.enabled',
+                    $this->hasDeliveringMailer() ? null : 'mail.default',
+                    $this->hasValidMailFromAddress()
+                        ? null
+                        : 'mail.from.address',
+                    $this->hasHealthAlertRecipient()
+                        ? null
+                        : 'health.notifications.mail.to',
+                    $this->hasTrustedProxies()
+                        ? null
+                        : 'production.trusted_proxies',
+                    $this->hasAllowedHosts()
+                        ? null
+                        : 'production.allowed_hosts',
+                    $this->hasProductionReverbKey()
+                        ? null
+                        : 'reverb.apps.apps.0.key',
+                    $this->hasProductionReverbSecret()
+                        ? null
+                        : 'reverb.apps.apps.0.secret',
+                    $this->hasHttpsReverbScheme()
+                        ? null
+                        : 'reverb.apps.apps.0.options.scheme',
+                    $this->hasReverbTlsEnabled()
+                        ? null
+                        : 'reverb.apps.apps.0.options.useTLS',
+                    $this->hasRestrictedReverbOrigins()
+                        ? null
+                        : 'reverb.apps.apps.0.allowed_origins',
+                    $this->incompleteOAuthProviderKey('google'),
+                    $this->incompleteOAuthProviderKey('microsoft'),
+                    // Incomplete copy must fail the deploy, not the first page view —
+                    // LoadFrontendTranslationsAction throws the same class of fatal.
+                    $this->missingTranslationFileKey(),
+                ],
+                static fn (?string $key): bool => $key !== null,
+            ),
+        );
 
         if ($invalidKeys !== []) {
-            throw new LogicException(sprintf(
-                'Unsafe production configuration: %s.',
-                implode(', ', $invalidKeys),
-            ));
+            throw new LogicException(
+                sprintf(
+                    'Unsafe production configuration: %s.',
+                    implode(', ', $invalidKeys),
+                ),
+            );
         }
     }
 
@@ -175,13 +241,10 @@ final readonly class ProductionConfigurationValidator
             return false;
         }
 
-        foreach ($allowed as $email) {
-            if (is_string($email) && mb_trim($email) !== '') {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(
+            $allowed,
+            fn ($email): bool => is_string($email) && mb_trim($email) !== '',
+        );
     }
 
     /**
@@ -203,13 +266,19 @@ final readonly class ProductionConfigurationValidator
         }
 
         foreach ($agents as $agent => $settings) {
-            $configured = is_array($settings) ? ($settings['provider'] ?? null) : null;
+            $configured = is_array($settings)
+                ? $settings['provider'] ?? null
+                : null;
 
-            $resolved = is_string($configured) && mb_trim($configured) !== ''
-                ? $configured
-                : $this->config->get('ai.default');
+            $resolved =
+                is_string($configured) && mb_trim($configured) !== ''
+                    ? $configured
+                    : $this->config->get('ai.default');
 
-            if (! is_string($resolved) || ! in_array($resolved, self::APPROVED_AI_PROVIDERS, true)) {
+            if (
+                ! is_string($resolved) ||
+                ! in_array($resolved, self::APPROVED_AI_PROVIDERS, true)
+            ) {
                 return sprintf('ai.agents.%s.provider', (string) $agent);
             }
         }
@@ -238,7 +307,9 @@ final readonly class ProductionConfigurationValidator
         }
 
         foreach ($agents as $agent => $settings) {
-            $configured = is_array($settings) ? ($settings['model'] ?? null) : null;
+            $configured = is_array($settings)
+                ? $settings['model'] ?? null
+                : null;
 
             if (! is_string($configured) || mb_trim($configured) === '') {
                 continue;
@@ -263,13 +334,13 @@ final readonly class ProductionConfigurationValidator
 
     private function isDisallowedAiModel(string $model): bool
     {
-        foreach (self::DISALLOWED_AI_MODEL_FRAGMENTS as $fragment) {
-            if (str_contains(mb_strtolower($model), $fragment)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(
+            self::DISALLOWED_AI_MODEL_FRAGMENTS,
+            fn (string $fragment): bool => str_contains(
+                mb_strtolower($model),
+                $fragment,
+            ),
+        );
     }
 
     /**
@@ -297,10 +368,19 @@ final readonly class ProductionConfigurationValidator
             return true;
         }
 
-        $sessionDatabase = $this->config->get('database.redis.session.database');
-        $defaultDatabase = $this->config->get('database.redis.default.database');
+        $sessionDatabase = $this->config->get(
+            'database.redis.session.database',
+        );
+        $defaultDatabase = $this->config->get(
+            'database.redis.default.database',
+        );
 
-        if ($sessionDatabase === null || $sessionDatabase === '' || $defaultDatabase === null || $defaultDatabase === '') {
+        if (
+            $sessionDatabase === null ||
+            $sessionDatabase === '' ||
+            $defaultDatabase === null ||
+            $defaultDatabase === ''
+        ) {
             return false;
         }
 
@@ -323,16 +403,20 @@ final readonly class ProductionConfigurationValidator
         return (int) $retryAfter > $this->largestJobTimeoutSeconds();
     }
 
+    /**
+     * Derived from the job registry rather than a list maintained here. The
+     * list that used to live in this method named four of the seven jobs, and
+     * the one it omitted with the largest timeout — AnonymizeDataSubjectJob —
+     * happened to match one that was named, so the guard was correct by
+     * coincidence. WorkerJobCoverageTest now fails when a job is unregistered.
+     *
+     * ProcessAudioRecordingJob reads its own timeout from
+     * `transcription.timeouts.job`, so that config value still reaches this
+     * number — through the job, instead of being re-read alongside it.
+     */
     private function largestJobTimeoutSeconds(): int
     {
-        $transcriptionTimeout = $this->config->get('transcription.timeouts.job');
-
-        return max(
-            GenerateDataSubjectExportJob::TIMEOUT_SECONDS,
-            GenerateDossierExportJob::TIMEOUT_SECONDS,
-            ProcessUploadedDocumentJob::TIMEOUT_SECONDS,
-            is_numeric($transcriptionTimeout) ? (int) $transcriptionTimeout : 0,
-        );
+        return WorkerJobs::longestTimeoutSeconds();
     }
 
     /**
@@ -356,6 +440,28 @@ final readonly class ProductionConfigurationValidator
     private function matches(string $key, string $expected): ?string
     {
         return $this->config->get($key) === $expected ? null : $key;
+    }
+
+    /**
+     * Every registered domain must ship both locale files. A missing file
+     * would otherwise 500 every page once LoadFrontendTranslationsAction
+     * throws — failing boot surfaces it at deploy time instead.
+     */
+    private function missingTranslationFileKey(): ?string
+    {
+        foreach (TranslationDomains::NAMES as $domain) {
+            foreach (Locale::values() as $locale) {
+                $path = $this->application->basePath(
+                    TranslationDomains::relativePath($domain, $locale),
+                );
+
+                if (! File::isReadable($path) || File::size($path) === 0) {
+                    return TranslationDomains::relativePath($domain, $locale);
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -402,6 +508,35 @@ final readonly class ProductionConfigurationValidator
     }
 
     /**
+     * SSO is optional, but a partial IdP app config must not ship: a client_id
+     * without a secret (or redirect) fails at login time instead. When client_id
+     * is blank, that provider stays off — other services.{provider}.* keys are ignored.
+     */
+    private function incompleteOAuthProviderKey(string $provider): ?string
+    {
+        $clientId = $this->config->get('services.'.$provider.'.client_id');
+
+        if (! is_string($clientId) || mb_trim($clientId) === '') {
+            return null;
+        }
+
+        foreach (
+            [
+                'services.'.$provider.'.client_secret',
+                'services.'.$provider.'.redirect',
+            ] as $key
+        ) {
+            $value = $this->config->get($key);
+
+            if (! is_string($value) || mb_trim($value) === '') {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * At least one log channel must leave the machine. `single`/`daily` write
      * into a container filesystem that is discarded on the next deploy, which
      * is indistinguishable from having no logs at all.
@@ -419,7 +554,9 @@ final readonly class ProductionConfigurationValidator
         }
 
         if ($default !== 'stack') {
-            return $this->channelShipsOffHost($default) ? null : 'logging.default';
+            return $this->channelShipsOffHost($default)
+                ? null
+                : 'logging.default';
         }
 
         $channels = $this->config->get('logging.channels.stack.channels');
@@ -430,7 +567,8 @@ final readonly class ProductionConfigurationValidator
 
         $ships = array_any(
             $channels,
-            fn (mixed $channel): bool => is_string($channel) && $this->channelShipsOffHost($channel),
+            fn (mixed $channel): bool => is_string($channel) &&
+                $this->channelShipsOffHost($channel),
         );
 
         return $ships ? null : 'logging.channels.stack.channels';
@@ -440,7 +578,8 @@ final readonly class ProductionConfigurationValidator
     {
         $driver = $this->config->get("logging.channels.{$channel}.driver");
 
-        return is_string($driver) && ! in_array($driver, self::FILE_LOG_DRIVERS, true);
+        return is_string($driver) &&
+            ! in_array($driver, self::FILE_LOG_DRIVERS, true);
     }
 
     /**
@@ -452,8 +591,10 @@ final readonly class ProductionConfigurationValidator
     {
         $enforcement = $this->config->get('security.two_factor.enforcement');
 
-        return $enforcement !== TwoFactorEnforcement::Off->value
-            && TwoFactorEnforcement::tryFrom(is_string($enforcement) ? $enforcement : '') instanceof TwoFactorEnforcement;
+        return $enforcement !== TwoFactorEnforcement::Off->value &&
+            TwoFactorEnforcement::tryFrom(
+                is_string($enforcement) ? $enforcement : '',
+            ) instanceof TwoFactorEnforcement;
     }
 
     /**
@@ -462,7 +603,11 @@ final readonly class ProductionConfigurationValidator
      */
     private function hasSafeSessionSameSite(): bool
     {
-        return in_array($this->config->get('session.same_site'), ['lax', 'strict'], true);
+        return in_array(
+            $this->config->get('session.same_site'),
+            ['lax', 'strict'],
+            true,
+        );
     }
 
     /**
@@ -473,7 +618,8 @@ final readonly class ProductionConfigurationValidator
     {
         $driver = $this->config->get('scout.driver');
 
-        return is_string($driver) && ! in_array($driver, ['collection', 'null'], true);
+        return is_string($driver) &&
+            ! in_array($driver, ['collection', 'null'], true);
     }
 
     private function hasDeliveringMailer(): bool
@@ -487,7 +633,25 @@ final readonly class ProductionConfigurationValidator
     {
         $address = $this->config->get('mail.from.address');
 
-        return is_string($address) && filter_var($address, FILTER_VALIDATE_EMAIL) !== false;
+        return is_string($address) &&
+            filter_var($address, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    /**
+     * Laravel's mail channel returns without sending when the recipient is
+     * blank, so alerts that are switched on with nobody to receive them look
+     * exactly like a healthy system. Switching them off outright stays allowed.
+     */
+    private function hasHealthAlertRecipient(): bool
+    {
+        if ($this->config->get('health.notifications.enabled') !== true) {
+            return true;
+        }
+
+        $address = $this->config->get('health.notifications.mail.to');
+
+        return is_string($address) &&
+            filter_var($address, FILTER_VALIDATE_EMAIL) !== false;
     }
 
     /**
@@ -497,13 +661,15 @@ final readonly class ProductionConfigurationValidator
      */
     private function hasSecureSessionDomain(): bool
     {
-        $applicationHost = Uri::of((string) $this->config->get('app.url'))->host();
+        $applicationHost = Uri::of(
+            (string) $this->config->get('app.url'),
+        )->host();
         $sessionDomain = $this->config->get('session.domain');
 
-        return is_string($applicationHost)
-            && $applicationHost !== ''
-            && is_string($sessionDomain)
-            && mb_strtolower($sessionDomain) === $applicationHost;
+        return is_string($applicationHost) &&
+            $applicationHost !== '' &&
+            is_string($sessionDomain) &&
+            mb_strtolower($sessionDomain) === $applicationHost;
     }
 
     /**
@@ -553,23 +719,34 @@ final readonly class ProductionConfigurationValidator
             return false;
         }
 
-        $entries = array_values(array_filter(
-            array_map(trim(...), explode(',', $proxies)),
-            static fn (string $entry): bool => $entry !== '',
-        ));
+        $entries = array_values(
+            array_filter(
+                array_map(trim(...), explode(',', $proxies)),
+                static fn (string $entry): bool => $entry !== '',
+            ),
+        );
 
         if ($entries === []) {
             return false;
         }
 
-        return array_all($entries, fn (string $entry): bool => ! in_array($entry, ['REMOTE_ADDR', '*', '**', '0.0.0.0/0', '::/0'], true));
+        return array_all(
+            $entries,
+            fn (string $entry): bool => ! in_array(
+                $entry,
+                ['REMOTE_ADDR', '*', '**', '0.0.0.0/0', '::/0'],
+                true,
+            ),
+        );
     }
 
     private function hasAllowedHosts(): bool
     {
         $hosts = $this->config->get('production.allowed_hosts');
 
-        return is_array($hosts) && $hosts !== [] && ! $this->allowsUntrustedHost($hosts);
+        return is_array($hosts) &&
+            $hosts !== [] &&
+            ! $this->allowsUntrustedHost($hosts);
     }
 
     /**
@@ -596,19 +773,24 @@ final readonly class ProductionConfigurationValidator
     {
         $key = $this->config->get('reverb.apps.apps.0.key');
 
-        return is_string($key) && $key !== '' && $key !== self::DEV_REVERB_APP_KEY;
+        return is_string($key) &&
+            $key !== '' &&
+            $key !== self::DEV_REVERB_APP_KEY;
     }
 
     private function hasProductionReverbSecret(): bool
     {
         $secret = $this->config->get('reverb.apps.apps.0.secret');
 
-        return is_string($secret) && $secret !== '' && $secret !== self::DEV_REVERB_APP_SECRET;
+        return is_string($secret) &&
+            $secret !== '' &&
+            $secret !== self::DEV_REVERB_APP_SECRET;
     }
 
     private function hasHttpsReverbScheme(): bool
     {
-        return $this->config->get('reverb.apps.apps.0.options.scheme') === 'https';
+        return $this->config->get('reverb.apps.apps.0.options.scheme') ===
+            'https';
     }
 
     private function hasReverbTlsEnabled(): bool
@@ -620,7 +802,9 @@ final readonly class ProductionConfigurationValidator
     {
         $origins = $this->config->get('reverb.apps.apps.0.allowed_origins');
 
-        return is_array($origins) && $origins !== [] && ! in_array('*', $origins, true);
+        return is_array($origins) &&
+            $origins !== [] &&
+            ! in_array('*', $origins, true);
     }
 
     /**
@@ -645,6 +829,7 @@ final readonly class ProductionConfigurationValidator
         // Read live CLI argv — Request::server() is a request snapshot and misses Composer.
         $arguments = $_SERVER['argv'] ?? [];
 
-        return is_array($arguments) && in_array('package:discover', $arguments, true);
+        return is_array($arguments) &&
+            in_array('package:discover', $arguments, true);
     }
 }

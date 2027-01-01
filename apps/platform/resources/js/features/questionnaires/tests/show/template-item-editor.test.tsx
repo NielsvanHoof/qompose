@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { DraftedChecklistItem } from '@/features/questionnaires/types';
-import { mockUseTranslation } from '@/test/mocks';
+import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 /**
  * TemplateItemEditor's own logic worth verifying lives in the AI "suggest
@@ -15,6 +15,9 @@ import { mockUseTranslation } from '@/test/mocks';
 const reorderPost = vi.fn();
 const draftPost = vi.fn();
 const toastError = vi.fn();
+
+// The firm's AI opt-outs gate the suggestion box (see useAiFeatureEnabled).
+let checklistDraftEnabled = true;
 const routerPost = vi.fn(
     (
         _url: string,
@@ -51,6 +54,16 @@ vi.mock('@inertiajs/react', () => ({
 
         return { post: reorderPost, setData: vi.fn() };
     },
+    usePage: () =>
+        mockInertiaPage({
+            firm_settings: {
+                ai: {
+                    document_overview: true,
+                    checklist_draft: checklistDraftEnabled,
+                    reminder_draft: true,
+                },
+            },
+        }),
 }));
 
 vi.mock('@/hooks/use-current-workspace', () => ({
@@ -78,6 +91,7 @@ beforeEach(() => {
     draftPost.mockReset();
     toastError.mockReset();
     routerPost.mockClear();
+    checklistDraftEnabled = true;
 });
 
 async function generateSuggestions(
@@ -93,11 +107,23 @@ async function generateSuggestions(
     await user.click(screen.getByRole('button', { name: 'Suggest items' }));
 
     await waitFor(() =>
-        expect(screen.getByText(':count suggestions')).toBeInTheDocument(),
+        expect(screen.getByText(/\d+ suggestions/)).toBeInTheDocument(),
     );
 }
 
 describe('TemplateItemEditor — AI suggestions', () => {
+    it('hides the suggestion box when the firm opted out of checklist drafts', () => {
+        checklistDraftEnabled = false;
+
+        render(<TemplateItemEditor templateId={1} items={[]} canManage />);
+
+        expect(screen.queryByLabelText('Suggest items with AI')).toBeNull();
+        // The manual editor must survive the opt-out.
+        expect(
+            screen.getByText('No items yet. Add your first question below.'),
+        ).toBeInTheDocument();
+    });
+
     it('shows the empty state when there are no items yet', () => {
         render(<TemplateItemEditor templateId={1} items={[]} canManage />);
 
@@ -176,9 +202,7 @@ describe('TemplateItemEditor — AI suggestions', () => {
         await user.click(screen.getByRole('button', { name: 'Add all' }));
 
         await waitFor(() => expect(routerPost).toHaveBeenCalledTimes(2));
-        expect(
-            screen.queryByText(':count suggestions'),
-        ).not.toBeInTheDocument();
+        expect(screen.queryByText(/\d+ suggestions/)).not.toBeInTheDocument();
     });
 
     it('toasts when the draft endpoint fails and leaves the trigger actionable', async () => {
@@ -200,9 +224,7 @@ describe('TemplateItemEditor — AI suggestions', () => {
         expect(
             screen.getByRole('button', { name: 'Suggest items' }),
         ).toBeEnabled();
-        expect(
-            screen.queryByText(':count suggestions'),
-        ).not.toBeInTheDocument();
+        expect(screen.queryByText(/\d+ suggestions/)).not.toBeInTheDocument();
     });
 
     it('toasts partial failure when Add all hits an error mid-sequence', async () => {
@@ -226,7 +248,9 @@ describe('TemplateItemEditor — AI suggestions', () => {
 
         await waitFor(() =>
             expect(toastError).toHaveBeenCalledWith(
-                'Could not add :count of the suggestions. The rest were applied.',
+                expect.stringMatching(
+                    /^Could not add \d+ of the suggestions\./,
+                ),
             ),
         );
         expect(routerPost).toHaveBeenCalledTimes(2);

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
     pipelineErrorCodeLabel,
     pipelineIsInFlight,
+    pipelineNeedsLiveReload,
+    pipelineRecoveryKind,
     pipelineStatusLabel,
     pipelineStepLabel,
     pipelineStepStatusLabel,
@@ -52,6 +54,42 @@ describe('pipelineIsInFlight', () => {
     });
 });
 
+describe('pipelineNeedsLiveReload', () => {
+    it('is true while in flight or while an automatic retry is booked', () => {
+        expect(pipelineNeedsLiveReload('pending', null)).toBe(true);
+        expect(pipelineNeedsLiveReload('running', null)).toBe(true);
+        expect(
+            pipelineNeedsLiveReload('failed', '2026-08-17T12:00:00+00:00'),
+        ).toBe(true);
+        expect(pipelineNeedsLiveReload('failed', null)).toBe(false);
+        expect(pipelineNeedsLiveReload('completed', null)).toBe(false);
+        expect(pipelineNeedsLiveReload('stuck', null)).toBe(false);
+    });
+});
+
+describe('pipelineRecoveryKind', () => {
+    it('is scheduled when a failed run still has a next retry', () => {
+        expect(
+            pipelineRecoveryKind('failed', '2026-08-17T12:00:00+00:00'),
+        ).toBe('scheduled');
+    });
+
+    it('is staff_action when auto-retry is exhausted or the run is stuck or cancelled', () => {
+        expect(pipelineRecoveryKind('failed', null)).toBe('staff_action');
+        expect(pipelineRecoveryKind('stuck', null)).toBe('staff_action');
+        expect(pipelineRecoveryKind('cancelled', null)).toBe('staff_action');
+        expect(pipelineRecoveryKind('stuck', '2026-08-17T12:00:00+00:00')).toBe(
+            'staff_action',
+        );
+    });
+
+    it('is null while the run is pending, running, or completed', () => {
+        expect(pipelineRecoveryKind('pending', null)).toBeNull();
+        expect(pipelineRecoveryKind('running', null)).toBeNull();
+        expect(pipelineRecoveryKind('completed', null)).toBeNull();
+    });
+});
+
 describe('pipelineStepStatusTone', () => {
     it('uses destructive tones for failed and stuck steps', () => {
         expect(pipelineStepStatusTone('failed')).toContain('destructive');
@@ -66,7 +104,7 @@ describe('pipelineStepStatusTone', () => {
 describe('pipelineTypeLabel', () => {
     it('resolves known pipeline types and falls back to the raw key', () => {
         expect(pipelineTypeLabel('ocr_document', identity)).toBe(
-            'OCR document',
+            'Document scan',
         );
         expect(pipelineTypeLabel('custom_job', identity)).toBe('custom_job');
     });
@@ -90,11 +128,11 @@ describe('pipelineErrorCodeLabel', () => {
 
     it('resolves the per-status Textract codes the OCR path composes', () => {
         expect(pipelineErrorCodeLabel('textract_FAILED', identity)).toBe(
-            'The OCR provider could not read this document.',
+            "We couldn't read this document.",
         );
         expect(
             pipelineErrorCodeLabel('textract_PARTIAL_SUCCESS', identity),
-        ).toBe('The OCR provider could read only part of this document.');
+        ).toBe('We could read only part of this document.');
     });
 
     it('returns null for an unknown code so callers can fall back to the raw message', () => {

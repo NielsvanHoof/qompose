@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-aria-components';
 import AriaLocaleProvider from '@/components/app-shell/aria-locale-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { initializeTheme } from '@/hooks/use-appearance';
+import AdminLayout from '@/layouts/admin/admin-layout';
 import AppLayout from '@/layouts/app/app-layout';
 import AuthLayout from '@/layouts/auth/auth-layout';
 import DossierBuilderLayout from '@/layouts/dossiers/dossier-builder-layout';
@@ -31,7 +32,7 @@ function pageLayout(name: string) {
         case name.startsWith('legal/'):
             // Public privacy / cookies / terms — own shell, no staff chrome.
             return null;
-        case name === 'dossiers/builder':
+        case name === 'workspaces/dossiers/builder':
             // Full-bleed form builder without the app sidebar.
             return DossierBuilderLayout;
         case name.startsWith('auth/'):
@@ -42,12 +43,18 @@ function pageLayout(name: string) {
             return OnboardingLayout;
         case name.startsWith('settings/'):
             return [AppLayout, SettingsLayout];
+        case name === 'workspaces/members/index':
+        case name === 'workspaces/roles/index':
+        case name === 'workspaces/data-subject-requests/index':
+        case name === 'workspaces/settings/index':
+            // Firm administration — one rail across the section landing pages.
+            return [AppLayout, AdminLayout];
         default:
             return AppLayout;
     }
 }
 
-createInertiaApp({
+void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     /*
      * AriaLocaleProvider is prepended to every page's layout stack rather than
@@ -77,9 +84,10 @@ createInertiaApp({
              * into a full page load. RouterProvider hands that navigation to
              * Inertia instead, so `href` stays a client-side visit.
              *
-             * Exception: file downloads that 302 to a signed S3 URL must use a
-             * plain <a>, not LinkButton. An Inertia visit follows the redirect
-             * as XHR and fails the bucket CORS preflight (uploads only allow PUT).
+             * Exception: file downloads that 302 to a signed S3 URL, and OAuth
+             * redirects to an IdP, must use a plain <a>, not LinkButton. An
+             * Inertia visit follows the redirect as XHR — S3 fails CORS (PUT
+             * only); Microsoft is blocked by connect-src CSP.
              */
             <RouterProvider
                 navigate={(href, options) => router.visit(href, options)}

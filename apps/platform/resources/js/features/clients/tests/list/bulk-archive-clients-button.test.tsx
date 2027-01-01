@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
@@ -110,11 +110,11 @@ describe('BulkArchiveClientsButton', () => {
 
         expect(
             await screen.findByRole('alertdialog', {
-                name: 'Archive :count clients?',
+                name: 'Archive 2 clients?',
             }),
         ).toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: 'Archive :count clients' }),
+            screen.getByRole('button', { name: 'Archive 2 clients' }),
         ).toBeInTheDocument();
     });
 
@@ -125,7 +125,7 @@ describe('BulkArchiveClientsButton', () => {
         // is the only place the user is told that before confirming.
         expect(
             await screen.findByText(
-                'The selected clients and their :count dossiers will be archived. They will no longer appear in lists.',
+                'The selected clients and their 5 dossiers will be archived. They will no longer appear in lists.',
             ),
         ).toBeInTheDocument();
     });

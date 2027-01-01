@@ -1,7 +1,8 @@
 import { Download, X } from 'lucide-react';
-import ClientPortalUploadController from '@/actions/App/ClientPortal/Http/Controllers/ClientPortalUploadController';
+import ClientPortalUploadController from '@/actions/App/ClientPortal/Http/Controllers/Submissions/ClientPortalUploadController';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { PortalAnswerPreview } from '@/features/document-requests/portal/portal-answer-preview';
 import {
     PortalBooleanDocumentAnswer,
     PortalChoiceDocumentAnswer,
@@ -13,28 +14,35 @@ import type {
     PortalDocumentRequest,
     PortalUploadedDocument,
 } from '@/features/document-requests/types';
-import { storesAnswerText } from '@/features/document-requests/types';
 import { useFormatters } from '@/hooks/use-formatters';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatBytes } from '@/lib/format-bytes';
 import { cn } from '@/lib/utils';
 
 export type PortalDocumentRequestTypeProps = {
+    dossierId: number;
     documentRequest: PortalDocumentRequest;
     canRespond: boolean;
+    /** Runs once the server has stored the answer or files. */
+    onSaved?: () => void;
 };
 
 /**
  * File requests show the current upload before offering a replacement.
  */
 export function PortalFileRequestContent({
+    dossierId,
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
-    const { t } = useTranslation();
     const allowMultiple =
         documentRequest.configuration?.allow_multiple ?? false;
-    const canRemove = canRespond && allowMultiple;
+    // Reviewed files are part of the record; only unreviewed ones can go.
+    const canRemove =
+        documentRequest.can_respond &&
+        documentRequest.status === 'submitted' &&
+        allowMultiple;
 
     return (
         <div className="space-y-3">
@@ -48,15 +56,14 @@ export function PortalFileRequestContent({
                             canRemove={canRemove}
                         />
                     ))}
-                    {!canRespond ? (
-                        <p className="text-xs text-muted-foreground">
-                            {t('File received.')}
-                        </p>
-                    ) : null}
                 </div>
             ) : null}
             {canRespond ? (
-                <PortalDocumentUpload documentRequest={documentRequest} />
+                <PortalDocumentUpload
+                    dossierId={dossierId}
+                    documentRequest={documentRequest}
+                    onSaved={onSaved}
+                />
             ) : null}
         </div>
     );
@@ -75,12 +82,12 @@ function PortalUploadedFile({
     const { formatDateTime } = useFormatters();
 
     return (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2.5 text-sm">
+        <div className="border-border/70 bg-muted/30 flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm">
             <div className="min-w-0">
                 <p className="truncate font-medium">
                     {uploaded.original_filename}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                     {formatBytes(uploaded.size_bytes)}
                     {uploaded.uploaded_at ? (
                         <> · {formatDateTime(uploaded.uploaded_at)}</>
@@ -101,7 +108,7 @@ function PortalUploadedFile({
                 */}
                 <a
                     className={cn(
-                        buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
+                        buttonVariants({ variant: 'ghost', size: 'icon-lg' }),
                     )}
                     href={ClientPortalUploadController.download.url({
                         documentRequest: documentRequest.id,
@@ -126,7 +133,7 @@ function PortalUploadedFile({
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="icon-xs"
+                                size="icon-lg"
                                 aria-label={t('Remove :filename', {
                                     filename: uploaded.original_filename,
                                 })}
@@ -148,9 +155,15 @@ function PortalUploadedFile({
 export function PortalTextRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
-        return <PortalTextDocumentAnswer documentRequest={documentRequest} />;
+        return (
+            <PortalTextDocumentAnswer
+                documentRequest={documentRequest}
+                onSaved={onSaved}
+            />
+        );
     }
 
     return <PortalSubmittedAnswerPreview documentRequest={documentRequest} />;
@@ -159,10 +172,14 @@ export function PortalTextRequestContent({
 export function PortalBooleanRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
         return (
-            <PortalBooleanDocumentAnswer documentRequest={documentRequest} />
+            <PortalBooleanDocumentAnswer
+                documentRequest={documentRequest}
+                onSaved={onSaved}
+            />
         );
     }
 
@@ -172,9 +189,15 @@ export function PortalBooleanRequestContent({
 export function PortalChoiceRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
-        return <PortalChoiceDocumentAnswer documentRequest={documentRequest} />;
+        return (
+            <PortalChoiceDocumentAnswer
+                documentRequest={documentRequest}
+                onSaved={onSaved}
+            />
+        );
     }
 
     return <PortalSubmittedAnswerPreview documentRequest={documentRequest} />;
@@ -183,11 +206,13 @@ export function PortalChoiceRequestContent({
 export function PortalMultiSelectRequestContent({
     documentRequest,
     canRespond,
+    onSaved,
 }: PortalDocumentRequestTypeProps) {
     if (canRespond) {
         return (
             <PortalMultiSelectDocumentAnswer
                 documentRequest={documentRequest}
+                onSaved={onSaved}
             />
         );
     }
@@ -203,65 +228,10 @@ function PortalSubmittedAnswerPreview({
 }) {
     const { t } = useTranslation();
 
-    if (storesAnswerText(documentRequest.type)) {
-        if (!documentRequest.answer_text) {
-            return null;
-        }
-
-        return (
-            <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
-                <p className="text-xs text-muted-foreground">
-                    {t('Your answer')}
-                </p>
-                <p className="mt-0.5 font-medium whitespace-pre-wrap">
-                    {documentRequest.answer_text}
-                </p>
-            </div>
-        );
-    }
-
-    if (
-        documentRequest.type === 'boolean' &&
-        documentRequest.answer_boolean !== null
-    ) {
-        return (
-            <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
-                <p className="text-xs text-muted-foreground">
-                    {t('Your answer')}
-                </p>
-                <p className="mt-0.5 font-medium">
-                    {documentRequest.answer_boolean ? t('Yes') : t('No')}
-                </p>
-            </div>
-        );
-    }
-
-    if (
-        (documentRequest.type === 'choice' ||
-            documentRequest.type === 'multi_select') &&
-        documentRequest.answer_option_ids?.length
-    ) {
-        const labels = (documentRequest.configuration?.options ?? [])
-            .filter((option) =>
-                documentRequest.answer_option_ids?.includes(option.id),
-            )
-            .map((option) => option.label);
-
-        if (labels.length === 0) {
-            return null;
-        }
-
-        return (
-            <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
-                <p className="text-xs text-muted-foreground">
-                    {t('Your answer')}
-                </p>
-                <p className="mt-0.5 font-medium whitespace-pre-wrap">
-                    {labels.join(', ')}
-                </p>
-            </div>
-        );
-    }
-
-    return null;
+    return (
+        <PortalAnswerPreview
+            documentRequest={documentRequest}
+            label={t('Your answer')}
+        />
+    );
 }

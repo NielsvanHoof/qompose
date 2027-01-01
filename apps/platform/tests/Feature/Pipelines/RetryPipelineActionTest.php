@@ -9,11 +9,11 @@ use App\Audit\Models\Activity;
 use App\Clients\Models\Client;
 use App\DocumentProcessing\Enums\DocumentProcessingStatus;
 use App\DocumentProcessing\Enums\TranscriptionStatus;
-use App\DocumentProcessing\Jobs\ProcessUploadedDocumentJob;
+use App\DocumentProcessing\Jobs\Ocr\ProcessUploadedDocumentJob;
 use App\DocumentProcessing\Services\Ocr\OcrOrchestrator;
-use App\DocumentProcessing\Transitions\UploadedDocumentProcessingTransitions;
+use App\DocumentProcessing\Transitions\Ocr\UploadedDocumentProcessingTransitions;
 use App\Dossiers\Enums\DossierExportStatus;
-use App\Dossiers\Jobs\GenerateDossierExportJob;
+use App\Dossiers\Jobs\Exports\GenerateDossierExportJob;
 use App\Dossiers\Models\AudioRecording;
 use App\Dossiers\Models\DocumentRequest;
 use App\Dossiers\Models\Dossier;
@@ -250,7 +250,10 @@ describe('bookkeeping', function (): void {
 describe('guards', function (): void {
     it('refuses a run that is not failed, stuck, or cancelled and queues nothing', function (PipelineStatus $status): void {
         Queue::fake();
-        $pipeline = failedPipelineFor(retryOcrDocument($this->tenant), PipelineType::OcrDocument, $status);
+        $pipeline = failedPipelineFor(retryOcrDocument($this->tenant), PipelineType::OcrDocument);
+        Pipeline::query()
+            ->whereKey($pipeline->getKey())
+            ->update(['status' => $status->value]);
 
         expect(fn () => $this->retry->handle($pipeline, $this->owner))
             ->toThrow(ValidationException::class);

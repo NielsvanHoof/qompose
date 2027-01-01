@@ -9,19 +9,19 @@ paths:
 ## Payload types come from PHP; generated dirs are never hand-edited
 `types/generated/`, `actions/`, `routes/`, and `features/document-requests/item-types/generated.ts` are codegen output. Add a field to the PHP `*Data` object or enum and regenerate — never edit the TypeScript. CI fails on stale committed output.
 
-Alias generated types in `features/<domain>/types.ts` (`export type Dossier = App.Dossiers.Data.DossierShowData`). Domain payload types must not go in `@/types`.
+Alias generated types in `features/<domain>/types.ts` (`export type Dossier = App.Dossiers.Data.Lifecycle.DossierShowData`). Domain payload types must not go in `@/types`.
 
 Never hardcode URL strings — use `@/routes/...` for hrefs and `@/actions/...` or `.form()` for mutations.
 
-Import boundaries (Biome-enforced): `components/` must not import from `features/`; `pages/` must not be imported from anywhere; `hooks/` and `lib/` stay domain-agnostic. Domain hooks live beside their feature or in `features/<domain>/hooks/`, never in top-level `hooks/`.
+Import boundaries (Oxlint-enforced in `vite.lint.ts`): `components/` must not import from `features/`; `pages/` must not be imported from anywhere; `hooks/` and `lib/` stay domain-agnostic. Domain hooks live beside their feature or in `features/<domain>/hooks/`, never in top-level `hooks/`.
 
 Forms: Inertia `<Form>` + Wayfinder `.form()` by default. `useForm` only for multipart uploads needing progress.
 
-UI copy uses JSON sentence keys in `lang/en.json` / `lang/nl.json` via `t('Full sentence')`. `lang/{locale}/*.php` is for framework bags only — no new dotted short keys.
+UI copy uses JSON sentence keys in `app/<Domain>/lang/{en,nl}.json` via `t('Full sentence')`. Run `php artisan lang:organize` to place keys. `lang/{locale}/*.php` is for framework bags only — no new dotted short keys. Never recreate `lang/{locale}.json`.
 
 Permissions are gated by server-sent boolean props (`can_view`, `can_update`); the client only hides or disables.
 
-Vitest tests live in a `tests/` subfolder mirroring the tested file's path, using the shared mocks in `resources/js/test/mocks.ts`.
+Frontend tests live in a `tests/` subfolder mirroring the tested file's path, using the shared mocks in `resources/js/test/mocks.ts`. Run them with `npm test` (`vp test`).
 
 After route/Data/permission/questionnaire changes run `npm run types:check`.
 

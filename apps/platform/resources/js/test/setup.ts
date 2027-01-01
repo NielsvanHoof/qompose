@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { vi } from 'vitest';
+import { vi } from 'vite-plus/test';
 
 // Skipped under `@vitest-environment node`, which SSR tests use to assert that
 // a page renders with no browser globals at all.
@@ -30,6 +30,22 @@ if (typeof window !== 'undefined') {
      * from no observer at all, which is what leaves charts blank in tests.
      */
     const OBSERVED_SIZE = { width: 640, height: 320 } as const;
+
+    // recharts takes its size from clientWidth/clientHeight and uses the observer
+    // only as a signal to re-measure. jsdom reports 0 for both.
+    for (const [property, size] of [
+        ['clientWidth', OBSERVED_SIZE.width],
+        ['clientHeight', OBSERVED_SIZE.height],
+    ] as const) {
+        Object.defineProperty(HTMLElement.prototype, property, {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains('recharts-responsive-container')
+                    ? size
+                    : 0;
+            },
+        });
+    }
 
     if (!('ResizeObserver' in window)) {
         Object.defineProperty(window, 'ResizeObserver', {

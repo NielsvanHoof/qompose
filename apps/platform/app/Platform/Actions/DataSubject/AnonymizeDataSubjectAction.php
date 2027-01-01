@@ -11,15 +11,15 @@ use App\Audit\Models\Activity;
 use App\ClientPortal\Models\ClientAccessGrant;
 use App\Clients\Models\Client;
 use App\Dossiers\Models\Dossier;
+use App\Platform\Actions\Retention\DeletePendingFilesAction;
 use App\Platform\Actions\Retention\PurgeSubjectActivityLogAction;
 use App\Platform\Enums\DataSubjectRequestType;
 use App\Platform\Models\DataSubjectRequest;
-use App\Platform\Transitions\DataSubjectRequestTransitions;
+use App\Platform\Transitions\DataSubject\DataSubjectRequestTransitions;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
-use Throwable;
 
 use function count;
 use function sprintf;
@@ -55,6 +55,8 @@ final readonly class AnonymizeDataSubjectAction
         private LogAuditActivityAction $logAuditActivity,
         private PurgeSubjectActivityLogAction $purgeSubjectActivityLog,
         private DataSubjectRequestTransitions $transitions,
+        private DetachDataSubjectArchivesAction $detachArchives,
+        private DeletePendingFilesAction $deletePendingFiles,
     ) {}
 
     public function handle(DataSubjectRequest $request, User $completedBy): void
@@ -89,12 +91,14 @@ final readonly class AnonymizeDataSubjectAction
                 $dossierIds[] = (int) $id;
             }
 
-            $grantIds = $this->grantIds($dossierIds);
+            $grantIds = $this->grantIds($client, $dossierIds);
 
             // Trail first: the grant rows are the subject of their own entries.
             $activityDeleted = $this->purgeActivity($client, $dossierIds, $grantIds);
-            $grantsDeleted = $this->deletePortalGrants($dossierIds);
-            $archives = $this->clearExportArchiveRows($client);
+            $grantsDeleted = $this->deletePortalGrants($client, $dossierIds);
+            $archives = $this->detachArchives->handle(
+                DataSubjectRequest::query()->where('client_id', $client->id)->get(),
+            );
 
             $this->anonymize($client);
 
@@ -121,93 +125,20 @@ final readonly class AnonymizeDataSubjectAction
         // Blobs only after a successful commit — mirrors document delete
         // ordering. Deleting them before the transaction, as this used to, had
         // the compensation backwards: a rollback left the file already gone.
-        $this->deleteExportArchiveBlobs($archives);
-    }
-
-    /**
-     * Clear the archive columns for every request belonging to this client, and
-     * report the objects that now need deleting.
-     *
-     * An export archive is a complete copy of the person in one file, so leaving
-     * one behind would make the erasure meaningless. The row write belongs in
-     * the transaction with the status change; the blob delete cannot be, because
-     * object storage does not roll back.
-     *
-     * @return list<array{disk: string, path: string}>
-     */
-    private function clearExportArchiveRows(Client $client): array
-    {
-        $archiveQuery = DataSubjectRequest::query()->where('client_id', $client->id);
-        $archiveQuery->getQuery()->whereNotNull('path');
-
-        $objects = [];
-
-        foreach ($archiveQuery->get() as $archive) {
-            if ($archive->disk === null) {
-                continue;
-            }
-            if ($archive->path === null) {
-                continue;
-            }
-
-            $objects[] = ['disk' => $archive->disk, 'path' => $archive->path];
-
-            $archive->forceFill([
-                'disk' => null,
-                'path' => null,
-                'expires_at' => null,
-            ])->save();
-        }
-
-        return $objects;
-    }
-
-    /**
-     * A failed archive delete must not pass silently: the row now says the copy
-     * is gone, so an unreported failure is a false erasure record.
-     *
-     * @param  list<array{disk: string, path: string}>  $archives
-     */
-    private function deleteExportArchiveBlobs(array $archives): void
-    {
-        foreach ($archives as $archive) {
-            try {
-                if (! Storage::disk($archive['disk'])->exists($archive['path'])) {
-                    continue;
-                }
-
-                $deleted = Storage::disk($archive['disk'])->delete($archive['path']);
-            } catch (Throwable $exception) {
-                report(new RuntimeException(
-                    'Failed to delete a data-subject export archive during erasure.',
-                    previous: $exception,
-                ));
-
-                continue;
-            }
-
-            report_unless($deleted, new RuntimeException(
-                'Failed to delete a data-subject export archive during erasure.',
-            ));
-        }
+        // A delete that fails is reported and stays on record, so the nightly
+        // retention:purge-legal retries it.
+        $this->deletePendingFiles->handle($archives);
     }
 
     /**
      * @param  list<int>  $dossierIds
      * @return list<int>
      */
-    private function grantIds(array $dossierIds): array
+    private function grantIds(Client $client, array $dossierIds): array
     {
-        if ($dossierIds === []) {
-            return [];
-        }
-
-        $query = ClientAccessGrant::query();
-        $query->getQuery()->whereIn('dossier_id', $dossierIds);
-
         $ids = [];
 
-        foreach ($query->toBase()->pluck('id') as $id) {
+        foreach ($this->grantQuery($client, $dossierIds)->toBase()->pluck('id') as $id) {
             $ids[] = (int) $id;
         }
 
@@ -217,16 +148,38 @@ final readonly class AnonymizeDataSubjectAction
     /**
      * @param  list<int>  $dossierIds
      */
-    private function deletePortalGrants(array $dossierIds): int
+    private function deletePortalGrants(Client $client, array $dossierIds): int
     {
-        if ($dossierIds === []) {
-            return 0;
-        }
+        return $this->grantQuery($client, $dossierIds)->toBase()->delete();
+    }
 
+    /**
+     * Every live door into this person's records.
+     *
+     * Matched on the client as well as their dossiers, not instead of: a
+     * client-scoped grant has a null `dossier_id`, so a `whereIn` over dossier
+     * ids alone silently walks past it and erasure would leave a working portal
+     * link to someone who asked to be forgotten. A client with no dossiers at
+     * all can still hold such a link, which is why this does not return early
+     * on an empty dossier list.
+     *
+     * @param  list<int>  $dossierIds
+     * @return Builder<ClientAccessGrant>
+     */
+    private function grantQuery(Client $client, array $dossierIds): Builder
+    {
+        /** @var Builder<ClientAccessGrant> $query */
         $query = ClientAccessGrant::query();
-        $query->getQuery()->whereIn('dossier_id', $dossierIds);
 
-        return $query->toBase()->delete();
+        $query->getQuery()->where(function (\Illuminate\Contracts\Database\Query\Builder $inner) use ($client, $dossierIds): void {
+            $inner->where('client_id', $client->getKey());
+
+            if ($dossierIds !== []) {
+                $inner->orWhereIn('dossier_id', $dossierIds);
+            }
+        });
+
+        return $query;
     }
 
     /**

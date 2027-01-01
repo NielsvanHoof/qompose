@@ -1,5 +1,5 @@
 import { LARAVEL_CLOUD_EU_WEST_1_IPV4_CIDRS } from "../shared/laravelCloudEgress.js";
-import { EnvironmentSettings } from "./settings.js";
+import type { EnvironmentSettings } from "./settings.js";
 
 /**
  * Production data plane: documents/OCR + public RDS for Laravel Cloud production.
@@ -15,6 +15,9 @@ export const productionSettings: EnvironmentSettings = {
   databaseMultiAz: true,
   databaseBackupRetentionDays: 14,
   databaseAllocatedStorageGb: 20,
+  // Queue instance modifications for the weekly maintenance window so they do
+  // not cause an unscheduled production interruption.
+  databaseApplyImmediately: false,
 
   dnsSubdomain: null,
 

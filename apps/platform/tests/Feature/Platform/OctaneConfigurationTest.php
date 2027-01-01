@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Platform\Support\DebugbarStorageOpen;
+use App\Platform\Support\Observability\DebugbarStorageOpen;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 
@@ -13,6 +13,15 @@ test('uses FrankenPHP with bounded worker lifetimes', function (): void {
         ->toBe(500)
         ->and(config('octane.max_execution_time'))
         ->toBe(120);
+});
+
+test('resets the per-worker Spatie permission collection between requests', function (): void {
+    // PermissionRegistrar is a singleton holding every permission in worker memory,
+    // and forgetCachedPermissions() only clears the Redis key plus the worker that
+    // called it. Without this listener, provisioning a firm leaves every other
+    // worker unable to see the new tenant's roles, so the owner's first dashboard
+    // visits alternate 200/403 until the workers recycle.
+    expect(config('permission.register_octane_reset_listener'))->toBeTrue();
 });
 
 test('lets the Sail supervisor own the local HTTP server and Horizon own the queues', function (): void {
@@ -39,6 +48,19 @@ test('skips AWS result consumers while OCR and transcription stay on mock driver
     expect($commandNames)
         ->not->toContain('textract-consume')
         ->not->toContain('transcribe-consume');
+});
+
+test('skips the malware verdict consumer when no results queue is configured', function (): void {
+    /*
+     * Gated on the queue alone, unlike the two above — there is no scanning
+     * driver to switch. A consumer started against a queue that does not exist
+     * fails on every poll, which is noise in `php artisan dev` rather than a
+     * signal, and locally the queue only exists after `composer floci:lambdas`.
+     */
+    expect(config('scanning.results_queue_url'))->toBeEmpty();
+
+    expect(collect(DevCommands::commands())->pluck('name'))
+        ->not->toContain('scan-consume');
 });
 
 test('keeps Debugbar storage.open safe when Octane boots without a client IP', function (): void {

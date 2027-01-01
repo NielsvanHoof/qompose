@@ -1,5 +1,5 @@
 import { Form } from '@inertiajs/react';
-import QuestionnaireTemplateController from '@/actions/App/Questionnaires/Http/Controllers/QuestionnaireTemplateController';
+import QuestionnaireTemplateController from '@/actions/App/Questionnaires/Http/Controllers/Templates/QuestionnaireTemplateController';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import Heading from '@/components/primitives/heading';
 import InputError from '@/components/primitives/input-error';
@@ -63,7 +63,7 @@ export default function TemplateShowContent({
                         )}
                     </div>
                     {template.description && (
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <p className="text-muted-foreground mt-1 text-sm">
                             {template.description}
                         </p>
                     )}
@@ -236,9 +236,7 @@ export default function TemplateShowContent({
                             ? t(
                                   'System templates are read-only. Copy to customise.',
                               )
-                            : t(
-                                  'Add, edit, or remove items. Drag the grip to reorder.',
-                              )}
+                            : t('Add, edit, or remove items. Drag to reorder.')}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>

@@ -1,7 +1,8 @@
 import { router } from '@inertiajs/react';
+import { toast } from 'sonner';
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import DocumentRequestReviewController from '@/actions/App/Dossiers/Http/Controllers/DocumentRequestReviewController';
+import DocumentRequestReviewController from '@/actions/App/Dossiers/Http/Controllers/DocumentRequests/DocumentRequestReviewController';
 import EmptyState from '@/components/primitives/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,7 +48,7 @@ export default function ReviewItemsPanel({
 
     return (
         <section
-            className="space-y-5 rounded-2xl border border-border/70 bg-card p-4 md:p-5"
+            className="border-border/70 bg-card space-y-5 rounded-2xl border p-4 md:p-5"
             aria-labelledby="review-queue-heading"
         >
             <div>
@@ -57,7 +58,7 @@ export default function ReviewItemsPanel({
                 >
                     {t('Review queue')}
                 </h3>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="text-muted-foreground mt-1 text-sm">
                     {t('Approve items or request changes, then complete.')}
                 </p>
             </div>
@@ -138,22 +139,28 @@ function ReviewGroup({
         !notApplicable && bulkApproveEnabled && canReview && items.length > 0;
 
     const approveOne = useCallback(
-        (documentRequestId: number): Promise<void> => {
+        (documentRequest: DocumentRequest): Promise<boolean> => {
             const url = DocumentRequestReviewController.store.url({
                 tenant: currentWorkspace,
                 dossier: dossierId,
-                documentRequest: documentRequestId,
+                documentRequest: documentRequest.id,
             });
 
-            return new Promise((resolve, reject) => {
+            return new Promise((resolve) => {
                 router.post(
                     url,
-                    { decision: 'accepted' },
+                    {
+                        decision: 'accepted',
+                        submission_version: documentRequest.submission_version,
+                    },
                     {
                         ...inlineActionOptions,
                         preserveScroll: true,
-                        onSuccess: () => resolve(),
-                        onError: () => reject(new Error('Approve failed')),
+                        onSuccess: () => resolve(true),
+                        onError: (errors) => {
+                            toast.error(Object.values(errors)[0]);
+                            resolve(false);
+                        },
                     },
                 );
             });
@@ -169,14 +176,18 @@ function ReviewGroup({
         setBulkProcessing(true);
 
         try {
-            for (const id of selectedIds) {
-                await approveOne(id);
+            const refused = new Set<number>();
+
+            for (const item of items) {
+                if (selectedIds.has(item.id) && !(await approveOne(item))) {
+                    refused.add(item.id);
+                }
             }
-            setSelectedIds(new Set());
+            setSelectedIds(refused);
         } finally {
             setBulkProcessing(false);
         }
-    }, [approveOne, selectedIds]);
+    }, [approveOne, items, selectedIds]);
 
     useEffect(() => {
         if (!showBulk) {
@@ -211,7 +222,7 @@ function ReviewGroup({
             }
 
             event.preventDefault();
-            void approveOne(readyItem.id);
+            void approveOne(readyItem);
         }
 
         window.addEventListener('keydown', handleKeyDown);
@@ -243,7 +254,7 @@ function ReviewGroup({
             {items.length === 0 ? (
                 <EmptyState variant="compact" title={emptyLabel} />
             ) : (
-                <ul className="divide-y overflow-hidden rounded-xl border border-border/70">
+                <ul className="border-border/70 divide-y overflow-hidden rounded-xl border">
                     {items.map((documentRequest) => {
                         const definition = getQuestionnaireItemTypeDefinition(
                             documentRequest.type,
@@ -313,7 +324,7 @@ function ReviewGroup({
                                     documentRequest={documentRequest}
                                 />
                                 {notApplicable ? (
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="text-muted-foreground text-xs">
                                         {documentRequest.is_visible
                                             ? t(
                                                   'Optional and unanswered — does not block progress.',
@@ -335,7 +346,7 @@ function ReviewGroup({
             )}
 
             {showBulk && items.length > 0 ? (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="text-muted-foreground flex items-center gap-2 text-xs">
                     <Checkbox
                         isSelected={allSelected}
                         isIndeterminate={!allSelected && selectedIds.size > 0}

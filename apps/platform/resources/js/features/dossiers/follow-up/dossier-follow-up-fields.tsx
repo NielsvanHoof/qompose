@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import DatePicker from '@/components/forms/date-picker';
 import InputError from '@/components/primitives/input-error';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Field,
     FieldDescription,
@@ -54,7 +55,7 @@ export default function DossierFollowUpFields({
     );
 
     return (
-        <FieldSet className="gap-4 rounded-lg border bg-muted/20 p-4">
+        <FieldSet className="bg-muted/20 gap-4 rounded-lg border p-4">
             <FieldLegend variant="label" className="mb-0 px-1">
                 {t('Follow-up planning')}
             </FieldLegend>
@@ -99,7 +100,7 @@ export default function DossierFollowUpFields({
                                 {selectedStaffMember?.name ?? t('Unassigned')}
                             </SelectValue>
                         </SelectTrigger>
-                        <SelectContent className="space-y-1 bg-background p-1">
+                        <SelectContent className="bg-background space-y-1 p-1">
                             <SelectGroup>
                                 <SelectItem id={UNASSIGNED_VALUE}>
                                     {t('Unassigned')}
@@ -114,7 +115,7 @@ export default function DossierFollowUpFields({
                                         <span className="font-medium">
                                             {staffMember.name}
                                         </span>
-                                        <span className="text-xs text-muted-foreground">
+                                        <span className="text-muted-foreground text-xs">
                                             {staffMember.email}
                                         </span>
                                     </SelectItem>
@@ -136,34 +137,75 @@ export default function DossierFollowUpFields({
                 </Field>
             </FieldGroup>
 
-            <Field
-                className="sm:max-w-xs"
-                data-invalid={Boolean(errors.reminder_interval_days)}
-            >
-                <FieldLabel htmlFor="reminder_interval_days">
-                    {t('Automatic reminder cadence')}
-                </FieldLabel>
-                <div className="flex items-center gap-2">
+            <ReminderFields
+                defaultIntervalDays={defaultReminderIntervalDays}
+                error={errors.reminder_interval_days}
+            />
+        </FieldSet>
+    );
+}
+
+/** Used when reminders are switched on for a dossier that had none. */
+const FALLBACK_INTERVAL_DAYS = 7;
+
+function ReminderFields({
+    defaultIntervalDays,
+    error,
+}: {
+    defaultIntervalDays: number | null;
+    error?: string;
+}) {
+    const { t } = useTranslation();
+    const [isEnabled, setIsEnabled] = useState(defaultIntervalDays !== null);
+
+    return (
+        <div className="space-y-4">
+            <Field orientation="horizontal" className="items-start gap-3">
+                <Checkbox
+                    id="reminders_enabled"
+                    isSelected={isEnabled}
+                    onChange={setIsEnabled}
+                    aria-describedby="reminders-description"
+                />
+                <div className="space-y-1">
+                    <FieldLabel htmlFor="reminders_enabled">
+                        {t('Remind the client automatically')}
+                    </FieldLabel>
+                    <FieldDescription id="reminders-description">
+                        {isEnabled
+                            ? t(
+                                  'Starts after your first email and stops once everything has been provided.',
+                              )
+                            : t(
+                                  'The client only gets the emails you send yourself.',
+                              )}
+                    </FieldDescription>
+                </div>
+            </Field>
+
+            {isEnabled ? (
+                <Field className="sm:max-w-xs" data-invalid={Boolean(error)}>
+                    <FieldLabel htmlFor="reminder_interval_days">
+                        {t('Days between reminders')}
+                    </FieldLabel>
                     <Input
                         id="reminder_interval_days"
                         name="reminder_interval_days"
                         type="number"
+                        required
                         min="1"
                         max="30"
-                        defaultValue={defaultReminderIntervalDays ?? ''}
-                        aria-invalid={Boolean(errors.reminder_interval_days)}
+                        defaultValue={
+                            defaultIntervalDays ?? FALLBACK_INTERVAL_DAYS
+                        }
+                        aria-invalid={Boolean(error)}
                     />
-                    <span className="text-sm text-muted-foreground">
-                        {t('days')}
-                    </span>
-                </div>
-                <FieldDescription>
-                    {t(
-                        'Leave empty to disable scheduled reminders. The cadence starts after the first client email.',
-                    )}
-                </FieldDescription>
-                <InputError message={errors.reminder_interval_days} />
-            </Field>
-        </FieldSet>
+                    <InputError message={error} />
+                </Field>
+            ) : (
+                // Empty means off; leaving the field out would apply the firm default.
+                <input type="hidden" name="reminder_interval_days" value="" />
+            )}
+        </div>
     );
 }

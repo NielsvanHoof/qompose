@@ -67,10 +67,10 @@ final readonly class ApplyQuestionnaireTemplateToDossierAction
                 ->all();
 
             foreach ($template->items as $item) {
-                $configuration = $this->remapVisibility(
-                    $item->configuration ?? [],
-                    $fieldKeysForVisibility,
-                );
+                // Null, not []: only null makes the model fill in the defaults.
+                $configuration = $item->configuration === null
+                    ? null
+                    : $this->remapVisibility($item->configuration, $fieldKeysForVisibility);
                 $documentRequest = $lockedDossier->documentRequests()->create([
                     'type' => $item->type,
                     'field_key' => $fieldKeysByItemId[$item->getKey()],

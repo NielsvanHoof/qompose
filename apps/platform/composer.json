@@ -13,19 +13,24 @@
         "aws/aws-php-sns-message-validator": "^1.10",
         "aws/aws-sdk-php": "^3.388",
         "inertiajs/inertia-laravel": "^3.0",
-        "laravel/ai": "^0.10.2",
+        "laravel/ai": "^1.7",
         "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.37.2",
         "laravel/framework": "^13.17",
         "laravel/horizon": "^5.48",
+        "laravel/nightwatch": "^1.30",
         "laravel/octane": "^2.18",
         "laravel/prompts": "^0.3.21",
         "laravel/reverb": "^1.10",
         "laravel/scout": "^11.3",
+        "laravel/socialite": "^5.30",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
         "league/flysystem-aws-s3-v3": "^3.0",
+        "saloonphp/laravel-plugin": "^5.0",
+        "saloonphp/saloon": "^4.0",
         "sentry/sentry-laravel": "^4.27",
+        "socialiteproviders/microsoft": "^5.0",
         "spatie/laravel-activitylog": "^5.0",
         "spatie/laravel-data": "^4.23",
         "spatie/laravel-health": "^1.40",
@@ -86,6 +91,8 @@
         ],
         "env:floci": "bash scripts/use-aws-profile.sh floci",
         "env:aws": "bash scripts/use-aws-profile.sh aws",
+        "env:aws-staging": "bash scripts/use-aws-profile.sh aws-staging",
+        "floci:lambdas": "bash scripts/floci-lambdas.sh",
         "lint": [
             "pint --parallel"
         ],
@@ -102,12 +109,23 @@
             "composer audit",
             "npm audit --audit-level=high"
         ],
+        "lang:check": [
+            "@php artisan lang:organize --check"
+        ],
+        "ci:static": [
+            "Composer\\Config::disableProcessTimeout",
+            "@security:check",
+            "@lang:check",
+            "@rector:check",
+            "@lint:check",
+            "@types:check"
+        ],
         "ci:quality": [
             "Composer\\Config::disableProcessTimeout",
             "@security:check",
-            "npm run lint:check",
-            "npm run format:check",
+            "@lang:check",
             "npm run types:check",
+            "npm run check",
             "npm run build",
             "npm run test:coverage",
             "@rector:check",
@@ -152,6 +170,12 @@
             "@php artisan config:clear --ansi",
             "@php artisan test --parallel --coverage --min=87"
         ],
+        "test:browser": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan config:clear --ansi",
+            "npm run build",
+            "@php vendor/bin/pest tests/Browser"
+        ],
         "test:mutate": [
             "Composer\\Config::disableProcessTimeout",
             "@putenv XDEBUG_MODE=coverage",
@@ -165,7 +189,8 @@
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force",
             "@php artisan ide-helper:generate --ansi",
-            "@php artisan ide-helper:meta --ansi"
+            "@php artisan ide-helper:meta --ansi",
+            "@php artisan boost:update"
         ],
         "post-root-package-install": [
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
@@ -191,6 +216,13 @@
     },
     "config": {
         "optimize-autoloader": true,
+        "policy": {
+            "abandoned": {
+                "ignore": {
+                    "symplify/rule-doc-generator-contracts": "Dev-only dependency of driftingly/rector-laravel, with no replacement."
+                }
+            }
+        },
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {

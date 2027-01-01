@@ -5,10 +5,11 @@ declare(strict_types=1);
 use App\Accounts\Models\User;
 use App\Audit\Enums\AuditEvent;
 use App\Audit\Models\Activity;
-use App\ClientPortal\Actions\CreateClientAccessGrantAction;
-use App\ClientPortal\Listeners\LogClientChangesRequestedFailed;
-use App\ClientPortal\Listeners\LogClientChangesRequestedSent;
-use App\ClientPortal\Notifications\ClientChangesRequestedNotification;
+use App\ClientPortal\Actions\Access\CreateClientAccessGrantAction;
+use App\ClientPortal\Listeners\Outreach\LogClientChangesRequestedFailed;
+use App\ClientPortal\Listeners\Outreach\LogClientChangesRequestedSent;
+use App\ClientPortal\Notifications\Outreach\ClientChangesRequestedNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierStatus;
@@ -70,6 +71,7 @@ test('a reviewer can approve submitted evidence without editing the questionnair
             'documentRequest' => $documentRequest,
         ]), [
             'decision' => DocumentRequestStatus::Accepted->value,
+            'submission_version' => $documentRequest->fresh()->submissionVersion(),
         ])
         ->assertRedirect(workspaceRoute('workspaces.dossiers.review', $context['tenant'], [
             'dossier' => $context['dossier'],
@@ -131,6 +133,7 @@ test('rejected items show feedback and a client correction returns them to revie
     $this->actingAs($context['reviewer'])
         ->post($reviewUrl, [
             'decision' => DocumentRequestStatus::Rejected->value,
+            'submission_version' => $documentRequest->fresh()->submissionVersion(),
         ])
         ->assertSessionHasErrors('rejection_reason');
 
@@ -138,6 +141,7 @@ test('rejected items show feedback and a client correction returns them to revie
 
     $this->post($reviewUrl, [
         'decision' => DocumentRequestStatus::Rejected->value,
+        'submission_version' => $documentRequest->fresh()->submissionVersion(),
         'rejection_reason' => 'Please include the full registered address.',
     ])->assertRedirect();
 
@@ -162,8 +166,8 @@ test('rejected items show feedback and a client correction returns them to revie
                 ->and($notification->documentRequestId)->toBe($documentRequest->id)
                 ->and($notification->dossierId)->toBe($context['dossier']->id)
                 ->and($mail->subject)->toContain('changes requested')
-                ->and((string) json_encode($mail->introLines))
-                ->toContain('original invitation')
+                ->and($mail->actionUrl)->toContain('/portal/access/')
+                ->and((string) $mail->render())
                 ->not->toContain('Please include the full registered address.');
 
             return true;
@@ -192,7 +196,7 @@ test('rejected items show feedback and a client correction returns them to revie
 
     $this->post($answerUrl, [
         'answer_text' => '221B Baker Street, London',
-    ])->assertRedirect(route('portal.show'));
+    ])->assertRedirect(route('portal.dossiers.show', ['dossier' => $context['dossier']->id]));
 
     $correctedRequest = $documentRequest->fresh();
 
@@ -202,8 +206,10 @@ test('rejected items show feedback and a client correction returns them to revie
         ->and($correctedRequest->reviewed_at)->toBeNull()
         ->and($correctedRequest->rejection_reason)->toBeNull();
 
+    $correctedRequest->update(['status' => DocumentRequestStatus::Accepted]);
+
     $this->post($answerUrl, [
-        'answer_text' => 'Changing an item already under review',
+        'answer_text' => 'Changing an item that is already approved',
     ])->assertForbidden();
 });
 
@@ -221,7 +227,10 @@ test('changes requested delivery outcomes are audited', function (): void {
         clientName: 'Jane Client',
         dossierTitle: $context['dossier']->title,
         documentRequestTitle: $documentRequest->title,
-        firmName: $context['tenant']->name,
+        mail: new ClientMail($context['tenant']->name),
+        grantId: 1,
+        portalUrl: 'https://example.test/portal/token',
+        expiresAt: now()->addWeek(),
     );
     $notifiable = (new AnonymousNotifiable)->route('mail', 'jane@example.com');
 

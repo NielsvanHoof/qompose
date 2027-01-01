@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { mockInertiaPage, mockUseTranslation } from '@/test/mocks';
 
 const routerPatch = vi.fn();
@@ -24,13 +24,16 @@ vi.mock('@inertiajs/react', () => ({
 
 vi.mock('@/hooks/use-translation', () => mockUseTranslation());
 
-vi.mock('@/actions/App/Accounts/Http/Controllers/TimezoneController', () => ({
-    default: {
-        update: {
-            url: () => '/settings/timezone',
+vi.mock(
+    '@/actions/App/Accounts/Http/Controllers/Localization/TimezoneController',
+    () => ({
+        default: {
+            update: {
+                url: () => '/settings/timezone',
+            },
         },
-    },
-}));
+    }),
+);
 
 const { default: TimezoneSelect } =
     await import('@/features/settings/timezone-select');

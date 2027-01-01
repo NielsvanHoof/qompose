@@ -6,7 +6,7 @@ namespace App\Dossiers\Models;
 
 use App\Accounts\Models\User;
 use App\Dossiers\Enums\DocumentRequestStatus;
-use App\Questionnaires\Actions\NormalizeQuestionnaireItemConfigurationAction;
+use App\Questionnaires\Actions\Templates\NormalizeQuestionnaireItemConfigurationAction;
 use App\Questionnaires\Enums\QuestionnaireItemType;
 use App\Shared\Concerns\InvalidatesTenantCaches;
 use App\Tenancy\Models\Tenant;
@@ -38,6 +38,7 @@ use Override;
  * @property string|null $answer_text
  * @property bool|null $answer_boolean
  * @property CarbonImmutable|null $answered_at
+ * @property CarbonImmutable|null $carried_forward_at
  * @property int|null $reviewed_by
  * @property CarbonImmutable|null $reviewed_at
  * @property string|null $rejection_reason
@@ -58,6 +59,7 @@ use Override;
  * @method static Builder<static>|DocumentRequest whereAnswerOptionIds($value)
  * @method static Builder<static>|DocumentRequest whereAnswerText($value)
  * @method static Builder<static>|DocumentRequest whereAnsweredAt($value)
+ * @method static Builder<static>|DocumentRequest whereCarriedForwardAt($value)
  * @method static Builder<static>|DocumentRequest whereConfiguration($value)
  * @method static Builder<static>|DocumentRequest whereCreatedAt($value)
  * @method static Builder<static>|DocumentRequest whereDossierId($value)
@@ -97,6 +99,7 @@ final class DocumentRequest extends TenantOwnedModel
         'answer_boolean',
         'answer_option_ids',
         'answered_at',
+        'carried_forward_at',
         'reviewed_by',
         'reviewed_at',
         'rejection_reason',
@@ -117,12 +120,14 @@ final class DocumentRequest extends TenantOwnedModel
     /**
      * Columns Scout's database engine searches with LIKE.
      *
-     * @return array{id: int, title: string, instructions: string}
+     * Omit integer `id`: DatabaseEngine ILIKEs every key, and Postgres has no
+     * bigint ILIKE — a title search would 500. TenantScope already constrains rows.
+     *
+     * @return array{title: string, instructions: string}
      */
     public function toSearchableArray(): array
     {
         return [
-            'id' => $this->id,
             'title' => $this->title,
             'instructions' => $this->instructions ?? '',
         ];
@@ -144,6 +149,23 @@ final class DocumentRequest extends TenantOwnedModel
     public function allowsMultipleUploads(): bool
     {
         return ($this->configuration['allow_multiple'] ?? false) === true;
+    }
+
+    /**
+     * Identifies exactly what was submitted: the answer and the stored files.
+     *
+     * A client may change an item until it is reviewed, so a reviewer sends
+     * this back to prove the decision is about what they were looking at.
+     * answered_at cannot do that: removing a file leaves it untouched.
+     */
+    public function submissionVersion(): string
+    {
+        return hash('sha256', json_encode([
+            $this->answer_text,
+            $this->answer_boolean,
+            $this->answer_option_ids,
+            $this->uploadedDocuments->sortBy('id')->pluck('path')->values(),
+        ], JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -241,6 +263,7 @@ final class DocumentRequest extends TenantOwnedModel
             'answer_boolean' => 'boolean',
             'answer_option_ids' => 'array',
             'answered_at' => 'datetime',
+            'carried_forward_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'sort_order' => 'integer',
         ];

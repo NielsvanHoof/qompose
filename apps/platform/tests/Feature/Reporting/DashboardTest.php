@@ -108,51 +108,40 @@ test('firm dashboard shows tenant-scoped operational metrics', function (): void
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('workspaces/dashboard')
-            ->where('metrics.clients', 1)
             ->where('metrics.open_dossiers', 2)
             ->where('metrics.needs_review', 1)
             ->where('metrics.awaiting_client', 2)
             ->where('metrics.overdue', 0)
-            ->where('metrics.in_review', 1)
-            ->where('metrics.submitted_document_requests', 1)
-            ->where('metrics.outstanding_document_requests', 2)
-            // Weekly trend fields power the dashboard spine comparison bars.
-            ->has('metrics.open_dossiers_this_week')
-            ->has('metrics.open_dossiers_last_week')
-            ->has('metrics.needs_review_this_week')
-            ->has('metrics.needs_review_last_week')
-            ->has('metrics.awaiting_client_this_week')
-            ->has('metrics.awaiting_client_last_week'));
+            ->has('metrics.weekly_throughput', 8));
 });
 
 test('dashboard metrics cache is used across requests', function (): void {
     ['owner' => $owner, 'tenant' => $tenant] = provisionWorkspace();
 
-    Client::factory()->create(['tenant_id' => $tenant->id]);
+    $client = Client::factory()->create(['tenant_id' => $tenant->id]);
+    $dossier = Dossier::factory()->create([
+        'tenant_id' => $tenant->id,
+        'client_id' => $client->id,
+        'status' => DossierStatus::AwaitingClient,
+    ]);
 
-    // Warm the cache with clients = 1.
+    // Warm the cache with one open dossier.
     $this->actingAs($owner)
         ->get(workspaceRoute('workspaces.dashboard', $tenant))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('workspaces/dashboard')
-            ->where('metrics.clients', 1));
+            ->where('metrics.open_dossiers', 1));
 
-    // Insert without model events so the invalidation trait does not fire.
-    DB::table('clients')->insert([
-        'tenant_id' => $tenant->id,
-        'name' => 'Silent Client',
-        'email' => 'silent@example.com',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
+    // Update without model events so the invalidation trait does not fire.
+    DB::table('dossiers')
+        ->where('id', $dossier->id)
+        ->update(['status' => DossierStatus::Completed->value]);
 
-    // Cached metrics should still report the pre-insert count.
+    // Cached metrics should still report the earlier count.
     $this->get(workspaceRoute('workspaces.dashboard', $tenant))
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->component('workspaces/dashboard')
-            ->where('metrics.clients', 1));
+            ->where('metrics.open_dossiers', 1));
 });
 
 test('dashboard metrics cache is forgotten when a dossier is created', function (): void {
@@ -183,10 +172,18 @@ test('dashboard metrics cache is forgotten when a dossier is created', function 
 
 test('dashboard metrics cache keys are tenant-scoped', function (): void {
     ['owner' => $ownerA, 'tenant' => $tenantA] = provisionWorkspace();
-    Client::factory()->create(['tenant_id' => $tenantA->id]);
+    Dossier::factory()->create([
+        'tenant_id' => $tenantA->id,
+        'client_id' => Client::factory()->create(['tenant_id' => $tenantA->id])->id,
+        'status' => DossierStatus::AwaitingClient,
+    ]);
 
     ['owner' => $ownerB, 'tenant' => $tenantB] = provisionWorkspace('Beta Tax');
-    Client::factory()->count(2)->create(['tenant_id' => $tenantB->id]);
+    Dossier::factory()->count(2)->create([
+        'tenant_id' => $tenantB->id,
+        'client_id' => Client::factory()->create(['tenant_id' => $tenantB->id])->id,
+        'status' => DossierStatus::AwaitingClient,
+    ]);
 
     // Warm tenant A's cache first.
     actingInWorkspace($tenantA);
@@ -195,7 +192,7 @@ test('dashboard metrics cache keys are tenant-scoped', function (): void {
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('workspaces/dashboard')
-            ->where('metrics.clients', 1));
+            ->where('metrics.open_dossiers', 1));
 
     // Tenant B must see its own counts, not A's cached value.
     actingInWorkspace($tenantB);
@@ -204,7 +201,7 @@ test('dashboard metrics cache keys are tenant-scoped', function (): void {
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('workspaces/dashboard')
-            ->where('metrics.clients', 2));
+            ->where('metrics.open_dossiers', 2));
 });
 
 test('users with multiple firms can choose which firm to open', function (): void {

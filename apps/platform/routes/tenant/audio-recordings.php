@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Dossiers\Http\Controllers\AudioRecordingController;
+use App\Dossiers\Http\Controllers\AudioRecordings\AudioRecordingCalendarController;
+use App\Dossiers\Http\Controllers\AudioRecordings\AudioRecordingController;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
@@ -30,5 +31,26 @@ Route::get('audio-recordings/{audioRecording}/download', [AudioRecordingControll
         passwordTimeoutSeconds: Config::integer('auth.document_access_timeout', 900),
     ))
     ->name('audio-recordings.download');
+Route::get('audio-recordings/{audioRecording}/calendar-suggestions', [AudioRecordingCalendarController::class, 'suggestions'])
+    ->middleware(RequirePassword::using(
+        passwordTimeoutSeconds: Config::integer('auth.document_access_timeout', 900),
+    ))
+    ->name('audio-recordings.calendar-suggestions');
+Route::post('audio-recordings/{audioRecording}/calendar-events', [AudioRecordingCalendarController::class, 'attach'])
+    ->middleware(RequirePassword::using(
+        passwordTimeoutSeconds: Config::integer('auth.document_access_timeout', 900),
+    ))
+    ->name('audio-recordings.calendar-events.attach');
+// Do not scopeBindings() here: the parent path is {tenant}/audio-recordings/{…},
+// and Tenant has no audioRecordings() relation (only dossiers()). Ownership of
+// calendarLink is enforced in AudioRecordingCalendarController::detach.
+Route::delete(
+    'audio-recordings/{audioRecording}/calendar-links/{calendarLink}',
+    [AudioRecordingCalendarController::class, 'detach'],
+)
+    ->middleware(RequirePassword::using(
+        passwordTimeoutSeconds: Config::integer('auth.document_access_timeout', 900),
+    ))
+    ->name('audio-recordings.calendar-links.destroy');
 Route::delete('audio-recordings/{audioRecording}', [AudioRecordingController::class, 'destroy'])
     ->name('audio-recordings.destroy');

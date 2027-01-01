@@ -19,7 +19,7 @@ use App\Clients\Models\Client;
 use App\Clients\Queries\FetchArchivedClientsQuery;
 use App\Clients\Queries\FetchClientIndexQuery;
 use App\Clients\Queries\FetchClientShowQuery;
-use App\Dossiers\Queries\TenantHasAnyDossiersQuery;
+use App\Dossiers\Queries\Lifecycle\TenantHasAnyDossiersQuery;
 use App\Shared\Http\Controllers\Controller;
 use App\Shared\Http\Toast;
 use App\Tenancy\Models\Tenant;
@@ -36,7 +36,7 @@ final class ClientController extends Controller
     {
         $this->authorize('viewAny', Client::class);
 
-        return Inertia::render('clients/index', [
+        return Inertia::render('workspaces/clients/index', [
             'clients' => $fetchClientIndex->handle(),
             ...$fetchClientIndex->indexQueryProps(),
             'can_manage' => $request->user()?->can('create', Client::class) ?? false,
@@ -47,7 +47,7 @@ final class ClientController extends Controller
     {
         $this->authorize('create', Client::class);
 
-        return Inertia::render('clients/create');
+        return Inertia::render('workspaces/clients/create');
     }
 
     public function archived(
@@ -57,7 +57,7 @@ final class ClientController extends Controller
     ): Response {
         $this->authorize('viewAny', Client::class);
 
-        return Inertia::render('clients/archived', [
+        return Inertia::render('workspaces/clients/archived', [
             'clients' => $fetchArchivedClients->handle(),
             ...$fetchArchivedClients->indexQueryProps(),
             'can_restore' => $request->user()?->can('restoreAny', Client::class) ?? false,
@@ -70,7 +70,7 @@ final class ClientController extends Controller
         CreateClientAction $createClient,
         TenantHasAnyDossiersQuery $tenantHasAnyDossiers,
     ): RedirectResponse {
-        $createClient->handle($request->validated());
+        $client = $createClient->handle($request->validated());
 
         // First client with no dossiers yet → send staff into dossier creation.
         if (! $tenantHasAnyDossiers->handle()) {
@@ -81,27 +81,28 @@ final class ClientController extends Controller
         }
 
         return to_route(
-            'workspaces.clients.index',
-            $this->workspaceRouteParameters(),
+            'workspaces.clients.show',
+            $this->workspaceRouteParameters(['client' => $client]),
         );
     }
 
     public function show(
+        Request $request,
         Tenant $tenant,
         Client $client,
         FetchClientShowQuery $fetchClientShow,
     ): Response {
         $this->authorize('view', $client);
 
-        return Inertia::render('clients/show', $fetchClientShow->handle($client));
+        return Inertia::render('workspaces/clients/show', $fetchClientShow->handle($request, $client));
     }
 
     public function edit(Tenant $tenant, Client $client): Response
     {
         $this->authorize('update', $client);
 
-        return Inertia::render('clients/edit', [
-            'client' => $client->only(['id', 'name', 'email']),
+        return Inertia::render('workspaces/clients/edit', [
+            'client' => $client->only(['id', 'name', 'email', 'locale']),
         ]);
     }
 

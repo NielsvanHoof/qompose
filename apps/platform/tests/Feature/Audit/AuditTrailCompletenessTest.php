@@ -7,11 +7,12 @@ use App\AudioProcessing\Actions\MarkTranscribeJobFailedAction;
 use App\Audit\Enums\AuditEvent;
 use App\Audit\Models\Activity;
 use App\ClientPortal\Models\ClientAccessGrant;
-use App\ClientPortal\Notifications\ClientPortalReminderNotification;
+use App\ClientPortal\Notifications\Outreach\ClientPortalReminderNotification;
+use App\ClientPortal\Support\Outreach\ClientMail;
 use App\Clients\Models\Client;
 use App\DocumentProcessing\Enums\TranscriptionStatus;
 use App\Dossiers\Actions\DocumentRequests\ReviewDocumentRequestAction;
-use App\Dossiers\Actions\MarkDossierExportFailedAction;
+use App\Dossiers\Actions\Exports\MarkDossierExportFailedAction;
 use App\Dossiers\Enums\DocumentRequestStatus;
 use App\Dossiers\Enums\DossierReminderSource;
 use App\Dossiers\Models\AudioRecording;
@@ -21,7 +22,7 @@ use App\Dossiers\Models\DossierExport;
 use App\Pipelines\Actions\DeletePipelineAction;
 use App\Pipelines\Enums\PipelineStatus;
 use App\Pipelines\Models\Pipeline;
-use App\Platform\Support\SupportSession;
+use App\Platform\Support\SupportSession\SupportSession;
 use App\Tenancy\Enums\Role;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Support\Facades\Date;
@@ -119,7 +120,7 @@ test('a reminder that fails to send is audited against the dossier', function ()
             dossier: $dossier,
             portalUrl: 'https://app.test/portal/access/token',
             expiresAt: now()->addDay(),
-            firmName: $tenant->name,
+            mail: new ClientMail($tenant->name),
             source: DossierReminderSource::Scheduled,
         ),
         'mail',
@@ -157,7 +158,7 @@ test('a failed reminder audit entry carries no portal link', function (): void {
             dossier: $dossier,
             portalUrl: 'https://app.test/portal/access/super-secret-token',
             expiresAt: now()->addDay(),
-            firmName: $tenant->name,
+            mail: new ClientMail($tenant->name),
             source: DossierReminderSource::Manual,
         ),
         'mail',

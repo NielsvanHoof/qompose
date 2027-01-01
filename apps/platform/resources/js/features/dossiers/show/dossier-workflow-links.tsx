@@ -3,7 +3,6 @@ import { Check, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
     dossierStageCompletion,
-    dossierStageHint,
     dossierStageLabel,
     STAGE_ORDER,
 } from '@/features/dossiers/stage/dossier-stage';
@@ -16,16 +15,6 @@ import {
     review as reviewDossier,
 } from '@/routes/workspaces/dossiers';
 
-/**
- * Compact Build Form → Send Invite → Review strip.
- *
- * Build Form and Review open dedicated routes; Send Invite selects the Access
- * panel on this page, so it is a button rather than a link.
- *
- * Only the current stage carries its hint. Hints on every stage made this
- * bulky enough to need its own card — and a hint on a finished stage tells
- * the reader nothing they can act on.
- */
 export default function DossierWorkflowLinks({
     dossier,
     onSelectInvite,
@@ -36,7 +25,7 @@ export default function DossierWorkflowLinks({
     const { t } = useTranslation();
     const currentWorkspace = useCurrentWorkspace();
     const completion = dossierStageCompletion(dossier);
-    const hasFormItems = dossier.document_requests.length > 0;
+    const hasFormItems = dossier.review_summary.total > 0;
     const routeArgs = {
         tenant: currentWorkspace,
         dossier: dossier.id,
@@ -64,11 +53,11 @@ export default function DossierWorkflowLinks({
                     );
 
                     const className = cn(
-                        'flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition-[color,background-color] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                        'focus-visible:ring-ring/50 flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition-[color,background-color] focus-visible:ring-[3px] focus-visible:outline-none',
                         disabled
                             ? 'cursor-not-allowed opacity-60'
                             : 'hover:bg-muted/40',
-                        current && 'bg-muted/50 ring-1 ring-primary/40',
+                        current && 'bg-muted/50 ring-primary/40 ring-1',
                     );
 
                     return (
@@ -106,7 +95,7 @@ export default function DossierWorkflowLinks({
                             )}
                             {index < STAGE_ORDER.length - 1 ? (
                                 <ChevronRight
-                                    className="mx-0.5 size-3.5 shrink-0 text-muted-foreground/50"
+                                    className="text-muted-foreground/50 mx-0.5 size-3.5 shrink-0"
                                     aria-hidden="true"
                                 />
                             ) : null}
@@ -114,12 +103,6 @@ export default function DossierWorkflowLinks({
                     );
                 })}
             </ol>
-
-            {currentStage !== null ? (
-                <p className="mt-1.5 text-xs text-pretty text-muted-foreground">
-                    {dossierStageHint(currentStage, t)}
-                </p>
-            ) : null}
         </nav>
     );
 }
@@ -139,7 +122,7 @@ function StageBody({
         <>
             <span
                 className={cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded-full border font-data text-[0.6875rem] tabular-nums',
+                    'font-data flex size-5 shrink-0 items-center justify-center rounded-full border text-[0.6875rem] tabular-nums',
                     done
                         ? 'border-success-border bg-success-muted text-success-foreground'
                         : current
@@ -160,7 +143,7 @@ function StageBody({
                         ? 'font-semibold'
                         : done
                           ? 'font-medium'
-                          : 'font-medium text-muted-foreground',
+                          : 'text-muted-foreground font-medium',
                 )}
             >
                 {label}

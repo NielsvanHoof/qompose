@@ -3,9 +3,8 @@
 declare(strict_types=1);
 
 use App\Pipelines\Enums\PipelineStatus;
-use App\Pipelines\Enums\PipelineType;
 use App\Pipelines\Models\Pipeline;
-use App\Reporting\Queries\FetchDashboardProcessingHealthQuery;
+use App\Reporting\Queries\Dashboard\FetchDashboardProcessingHealthQuery;
 use App\Tenancy\Enums\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -33,22 +32,11 @@ test('only runs that need a human are counted', function (): void {
 
     $health = processingHealth($tenant);
 
-    $recentStatuses = array_map(
-        static fn (object $row): PipelineStatus => $row->status,
-        $health->recent,
-    );
-
-    // Counters stay failed/stuck only. The row list is every retryable run,
-    // which now includes Cancelled as well as Failed and Stuck.
     expect($health->failed)->toBe(2)
-        ->and($health->stuck)->toBe(1)
-        ->and($recentStatuses)->toHaveCount(4)
-        ->and($recentStatuses)->toContain(PipelineStatus::Cancelled)
-        ->and($recentStatuses)->not->toContain(PipelineStatus::Completed)
-        ->and($recentStatuses)->not->toContain(PipelineStatus::Running);
+        ->and($health->stuck)->toBe(1);
 });
 
-test('a healthy workspace skips the row query entirely', function (): void {
+test('a healthy workspace reports nothing', function (): void {
     ['tenant' => $tenant] = provisionWorkspace();
 
     Pipeline::factory()->create(['tenant_id' => $tenant->id, 'status' => PipelineStatus::Completed]);
@@ -56,45 +44,7 @@ test('a healthy workspace skips the row query entirely', function (): void {
     $health = processingHealth($tenant);
 
     expect($health->failed)->toBe(0)
-        ->and($health->stuck)->toBe(0)
-        ->and($health->recent)->toBeEmpty();
-});
-
-test('rows carry the detail the card links and labels with', function (): void {
-    ['tenant' => $tenant] = provisionWorkspace();
-
-    Pipeline::factory()->create([
-        'tenant_id' => $tenant->id,
-        'type' => PipelineType::AudioTranscription,
-        'status' => PipelineStatus::Failed,
-        'error_message' => 'Provider returned 500',
-        'last_activity_at' => now()->subHour(),
-    ]);
-
-    $row = processingHealth($tenant)->recent[0];
-
-    expect($row->type)->toBe(PipelineType::AudioTranscription)
-        ->and($row->status)->toBe(PipelineStatus::Failed)
-        ->and($row->errorMessage)->toBe('Provider returned 500')
-        ->and($row->lastActivityAt)->not->toBeNull()
-        ->and($row->isRetryable)->toBeTrue();
-});
-
-test('a long provider error is truncated rather than shipped whole', function (): void {
-    ['tenant' => $tenant] = provisionWorkspace();
-
-    Pipeline::factory()->create([
-        'tenant_id' => $tenant->id,
-        'status' => PipelineStatus::Failed,
-        'error_message' => str_repeat('a', 5000),
-    ]);
-
-    $errorMessage = (string) processingHealth($tenant)->recent[0]->errorMessage;
-
-    // Bounded payload, and visibly cut rather than silently clipped. The bound
-    // is the excerpt length plus Str::limit's trailing ellipsis.
-    expect(mb_strlen($errorMessage))->toBeLessThan(200)
-        ->and($errorMessage)->toEndWith('...');
+        ->and($health->stuck)->toBe(0);
 });
 
 test('another firms failures stay invisible', function (): void {

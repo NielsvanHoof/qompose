@@ -1,5 +1,5 @@
 import { RotateCcw } from 'lucide-react';
-import DossierController from '@/actions/App/Dossiers/Http/Controllers/DossierController';
+import DossierController from '@/actions/App/Dossiers/Http/Controllers/Lifecycle/DossierController';
 import ConfirmDestroyDialog from '@/components/feedback/confirm-destroy-dialog';
 import { Button } from '@/components/ui/button';
 import { useCurrentWorkspace } from '@/hooks/use-current-workspace';
@@ -32,7 +32,7 @@ export default function BulkRestoreDossiersButton({
                     : t('Restore :count dossiers?', { count })
             }
             description={t(
-                'The selected dossiers will appear in lists again and can be opened by your team.',
+                'Your team will be able to open the selected dossiers again.',
             )}
             confirmLabel={
                 count === 1
